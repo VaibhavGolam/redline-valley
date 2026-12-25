@@ -32,7 +32,7 @@ FRVCarParts ARVCar::PartList() const
 	return Parts;
 }
 
-void ARVCar::LoadCar(int32 Index)
+void ARVCar::LoadCar(int32 Index, const FRVBuild* With)
 {
 	const double T0 = FPlatformTime::Seconds();
 	CarIndex = Index;
@@ -48,7 +48,7 @@ void ARVCar::LoadCar(int32 Index)
 		Mirrors[i]->TextureTarget = Glass;
 		Mirrors[i]->HiddenActors.Add(this);
 	}
-	DressCar(Profile.BuildOf(C.Id));
+	DressCar(With ? *With : Profile.BuildOf(C.Id));
 
 	Cabin->SetRelativeLocation(Model.CabinOffset);
 	Gauges->SetRelativeTransform(Model.GaugesAt);
@@ -83,9 +83,10 @@ void ARVCar::DressCar(const FRVBuild& Build)
 		PlateView->bAutoGenerateMips = true;
 		PlateView->InitAutoFormat(640, 144);
 	}
+	if (Build.Vinyls() && !VinylView) VinylView = RVVinyl::Sheet(this, true);
 	FactoryBody.Reset();
 	for(double& V:DentSeen) V=-1;
-	Model.Dress(Build, this, PartList(), PlateView);
+	Model.Dress(Build, this, PartList(), PlateView, VinylView);
 	Model.Collect(Kept);
 	for (int32 i = 0; i < 2 && i < MirrorViews.Num(); ++i) if (Model.Lens[i]) Model.Lens[i]->SetTextureParameterValue(TEXT("Map"), MirrorViews[i]);
 	ShownGear.Reset();
@@ -108,6 +109,7 @@ void ARVCar::DrawPlate()
 	if (PlateDraws <= 0 || !PlateView) return;
 	--PlateDraws;
 	PaintPlate(PlateView, Worn.Plate.IsEmpty() ? Spec().Plate : Worn.Plate);
+	if (Worn.Vinyls()) RVVinyl::Paint(this, VinylView, Worn, Model.BodySize, PlateFont, PlateFace);
 }
 
 void ARVCar::PaintPlate(UTextureRenderTarget2D* Onto, const FString& Number)
@@ -151,27 +153,28 @@ void ARVCar::PickCar(int32 Step)
 {
 	const int32 Num = FRVFleet::Get().Cars.Num();
 	if (!Num) return;
-	LoadCar((CarIndex + Step + Num) % Num);
-	if (Profile.Owns(Spec())) { Profile.Current = Spec().Id; Profile.Save(); }
-	P = RVDrive::Start(TitleS(), CarIndex, Tune);
-}
-
-void ARVCar::BuyCar()
-{
-	const FRVCarSpec& C = Spec();
-	if (Profile.Owns(C)) return;
-	if (!Profile.Buy(C)) { Message(FString::Printf(TEXT("You need %s more"), *Money(C.Price - Profile.Coins))); return; }
-	Profile.Current = C.Id;
+	// Only the player's own: all of them in Sandbox.
+	int32 To1 = FRVFleet::Get().Find(Profile.Current);
+	do To1 = (To1 + Step + Num) % Num; while (!Profile.Owns(FRVFleet::Get().Car(To1)));
+	if (Profile.Garaged() == 1 && FRVProfile::bShop) Message(TEXT("Your only car so far. The dealer is under Career"));
+	Profile.Current = FRVFleet::Get().Car(To1).Id;
 	Profile.Save();
-	Message(C.Name + TEXT(" is yours"));
+	if (To1 != CarIndex) LoadCar(To1);
+	P = RVDrive::Start(TitleS(), CarIndex, Tune);
+	Wound();
 }
 
 TArray<int32> ARVCar::TabRows() const
 {
 	TArray<int32> Rows;
 	const FRVFleet& F = FRVFleet::Get();
-	if (F.Tabs.IsValidIndex(GarageTab)) for (const int32 R : F.Tabs[GarageTab].Rows) if (!Spec().Hidden.Contains(R)) Rows.Add(R);
-	// Parts won from rivals, once there are any.
+	if (F.Tabs.IsValidIndex(GarageTab)) for (const int32 R : F.Tabs[GarageTab].Rows) if (!Spec().Hidden.Contains(R)) { Rows.Add(R); if (R == RVPart::Paint) Rows.Add(RVPart::Livery); }
+	// An empty layer has nothing to set but its shape; words need a shape that shows them. Not every box has six gears.
+	const FRVVinyl& V = Draft.Vinyl[FMath::Clamp(VinylLayer, 0, RVVinyl::Layers - 1)];
+	Rows.RemoveAll([&](int32 R) { return (RVRow::IsVinyl(R) && R > RVPart::Shape && !V.Shape) || (R == RVPart::Words && V.Shape != RVVinyl::WordsShape()) || (R == RVPart::Gear6 && RVDrive::Gears(CarIndex) < 6); });
+	// The words come right after the shape.
+	if (Rows.Remove(int32(RVPart::Words))) Rows.Insert(int32(RVPart::Words), Rows.Find(int32(RVPart::Shape)) + 1);
+	// Parts won from rivals or bought at the dealer, once there are any.
 	if (Rows.Contains(int32(RVPart::Motor))) for (int32 g = 1; g <= RVGift::List().Num(); ++g) if (Profile.HasGift(g)) { Rows.Add(RVPart::Gift); break; }
 	return Rows;
 }
@@ -184,7 +187,6 @@ int32 ARVCar::ActiveRow() const
 
 void ARVCar::OpenGarage()
 {
-	if (!Profile.Owns(Spec())) { Message(TEXT("Buy this car first")); return; }
 	if (!Studio) Studio = GetWorld()->SpawnActor<ARVStudio>();
 	Studio->Open(true);
 	if (World.IsValid()) World->SetIndoors(true);
@@ -207,6 +209,7 @@ void ARVCar::CloseGarage(bool bFit)
 	if (bFit)
 	{
 		const int32 Price = Profile.Quote(Spec().Id, Draft);
+		if (const FString Why = Profile.Blocked(Draft); Price && !Why.IsEmpty()) { Message(Why + TEXT(". It is in Career, Workshop")); return; }
 		if (!Profile.Fit(Spec().Id, Draft)) { Message(FString::Printf(TEXT("You need %s more"), *Money(Price - Profile.Coins))); return; }
 		if (Price) Message(TEXT("Parts fitted"));
 	}
@@ -214,7 +217,8 @@ void ARVCar::CloseGarage(bool bFit)
 	if (Studio) Studio->Open(false);
 	if (World.IsValid()) World->SetIndoors(false);
 	ToTitle();
-	MenuIndex = 2;
+	const TArray<FRVMenuRow> Rows = MenuRows();
+	for (int32 i = 0; i < Rows.Num(); ++i) if (Rows[i].Id == ERVRow::Garage) MenuIndex = i;
 }
 
 // Swings the garage camera to the part being looked at.
@@ -222,7 +226,8 @@ void ARVCar::Look()
 {
 	const FRVFleet& F = FRVFleet::Get();
 	const int32 Row = ActiveRow();
-	const FString Want = Row == RVPart::Gift && !bWholeCar ? FString(TEXT("wheel")) : bWholeCar || !F.Focus.IsValidIndex(Row) ? FString(TEXT("full")) : F.Focus[Row];
+	const int32 Where = Draft.Vinyl[FMath::Clamp(VinylLayer, 0, RVVinyl::Layers - 1)].Place;
+	const FString Want = !bWholeCar && RVRow::IsVinyl(Row) ? FString(Where == 3 ? TEXT("above") : Where == 2 ? TEXT("sideR") : TEXT("side")) : !bWholeCar && Row >= RVPart::Swap ? FString(RVRow::Of(Row).Focus) : Row == RVPart::Gift && !bWholeCar ? FString(TEXT("wheel")) : bWholeCar || !F.Focus.IsValidIndex(Row) ? FString(TEXT("full")) : F.Focus[Row];
 	const TArray<double>* Shot = Spec().Shots.Find(Want);
 	if (!Shot || Want == View) return;
 	// The last three: how far the bonnet, the gearbox stand and the front wheels are out.
@@ -248,7 +253,7 @@ void ARVCar::OpenWorks()
 // Parts you can watch being swapped lift out, change, and drop back in (garage.mjs).
 void ARVCar::FitPart(int32 Row)
 {
-	static const int32 Watched[] = {RVPart::Rims, RVPart::Motor, RVPart::Turbo, RVPart::Box, RVPart::Springs, RVPart::Brakes, RVPart::RimTint};
+	static const int32 Watched[] = {RVPart::Rims, RVPart::Motor, RVPart::Turbo, RVPart::Box, RVPart::Springs, RVPart::Brakes, RVPart::RimTint, RVPart::Swap};
 	bool bWatch = false;
 	for (const int32 W : Watched) bWatch |= Row == W;
 	if (!bWatch || bWholeCar) { bSwapping = false; Fit = 1; DressCar(Draft); return; }
@@ -271,7 +276,7 @@ void ARVCar::PoseWheel(int32 i)
 	const double X = i < 4 ? (bFront ? Out * 1.32 : 0) + Swap * .197 : bFront ? Out * .314 : 0;
 	Wheels[i]->SetRelativeLocation(At + FVector(0, -Side * X * 100, 0));
 	const double Roll = i < 4 ? Swap * 3.24 + RotorTurn * .04 * (View == TEXT("wheel") ? 1 : 0) : View == TEXT("brake") ? RotorTurn * .12 : 0;
-	Wheels[i]->SetRelativeRotation(FQuat(FVector::RightVector, Roll));
+	Wheels[i]->SetRelativeRotation(Tune.Stand(bFront, Model.Wheels[i].bLeft) * FQuat(FVector::RightVector, Roll));
 }
 
 double ARVCar::Pulse() const { const double S = FMath::Sin(UE_PI * Fit); return Fit >= 1 ? 0 : S * S; }
@@ -293,7 +298,7 @@ void ARVCar::WorksVisuals(float Dt, bool bShow)
 		const double Was = Fit;
 		Fit = FMath::Min(1.0, Fit + Dt / .7);
 		if (Was < .5 && Fit >= .5) { DressCar(Draft); Synth.Knock(1); }
-		if (Fit >= 1) { bSwapping = false; if (FitRow == RVPart::Motor || FitRow == RVPart::Turbo) RevGas = 1; }
+		if (Fit >= 1) { bSwapping = false; if (FitRow == RVPart::Motor || FitRow == RVPart::Turbo || FitRow == RVPart::Swap) RevGas = 1; }
 	}
 	const double Swap = Pulse(), Now = GetWorld()->GetRealTimeSeconds();
 	const bool bBay = Hood > .002;
@@ -353,13 +358,6 @@ void ARVCar::GarageView(float Dt)
 	ChaseCamera->SetFieldOfView((float)WideFov(Tall));
 }
 
-int32 ARVCar::Earn(double Amount)
-{
-	const int32 N = FRVProfile::bShop ? FMath::RoundToInt(Amount) : 0;
-	if (N > 0) { Profile.Coins += N; Profile.Save(); }
-	return N;
-}
-
 // Drift points with a chain that grows while the slide goes on. A crash loses the lot (score.mjs).
 void ARVCar::UpdateScore(double Dt, bool bCrash)
 {
@@ -368,7 +366,7 @@ void ARVCar::UpdateScore(double Dt, bool bCrash)
 	auto Note = [&](const FString& Head, const FString& Tail, bool bGood) { Score.Head = Head; Score.Tail = Tail; Score.bGood = bGood; Score.Until = Now + 2.2; };
 	if (bCrash)
 	{
-		Score.Clean = 0;
+		Score.Clean = 0; CleanRun = 0;
 		if (Score.Points > 40) Note(TEXT("DRIFT LOST"), TEXT("Crashed"), false);
 		Clear();
 		Score.Quiet = 9;
@@ -392,13 +390,20 @@ void ARVCar::UpdateScore(double Dt, bool bCrash)
 			const bool bBest = Total > Profile.BestDrift;
 			if (bBest) { Profile.BestDrift = Total; Profile.Save(); }
 			const TCHAR* Rank = Total >= 6000 ? TEXT("LEGENDARY") : Total >= 3000 ? TEXT("INSANE") : Total >= 1500 ? TEXT("GREAT DRIFT") : Total >= 600 ? TEXT("NICE DRIFT") : TEXT("DRIFT");
-			Note(FString::Printf(TEXT("%s  %d"), Rank, Total), FRVProfile::bShop ? TEXT("+") + Money(Earn(Total / 18.0)) : bBest ? FString(TEXT("New best")) : FString::Printf(TEXT("Best   %d"), Profile.BestDrift), true);
+			Note(FString::Printf(TEXT("%s  %d"), Rank, Total), Pays() ? TEXT("+") + Money(Earn(RVCareer::DriftPay(Total), TEXT("Drifts"))) : bBest ? FString(TEXT("New best")) : FString::Printf(TEXT("Best   %d"), Profile.BestDrift), true);
+			DriftSum += Total;
+			if (Pays()) { Gain(FMath::Min(20, Total / 150)); Work(RVCareer::EGoal::Drift, Total); JudgeDaily(false); }
 		}
 		Clear();
 	}
 	// Every kilometre without a scratch pays a little.
 	Score.Clean += Speed * Dt;
-	if (Score.Clean > 1000) { Score.Clean -= 1000; Message(FRVProfile::bShop ? TEXT("Clean kilometre   +") + Money(Earn(40)) : FString(TEXT("Clean kilometre"))); }
+	if (Score.Clean > 1000)
+	{
+		Score.Clean -= 1000; ++CleanRun;
+		Message(Pays() ? TEXT("Clean kilometre   +") + Money(Earn(RVCareer::CleanPay, TEXT("Clean kilometres"))) : FString(TEXT("Clean kilometre")));
+		if (Pays()) { Gain(5); Work(RVCareer::EGoal::CleanKm, 1); JudgeDaily(false); }
+	}
 }
 
 // ---- the wardrobe: the driver stands in front of the car, in the garage

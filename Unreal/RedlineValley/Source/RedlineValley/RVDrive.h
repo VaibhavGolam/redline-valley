@@ -56,6 +56,13 @@ namespace RVDrive
 	// Skill 0..1, Lane is where it wants to be across the road, Room the speed traffic or the player allows.
 	struct FBot { double Skill = .7, Lane = 1.2, Room = 99, Flair = .5; double Drifting = 0, Rest = 0; int32 Way = 0; };
 	FRVInput Bot(FBot& B, const FRVCarState& P, double D);
+	// The set-up of a car: which wheels are driven (1 front, 2 rear, 3 all four), its gears and its engine.
+	int32 Layout(int32 Car, const FRVTune& Tune);
+	int32 Gears(int32 Car);
+	double Geared(int32 Car, const FRVTune& Tune, int32 Gear);  // engine speed for every m/s
+	double ShiftAt(int32 Car, const FRVTune& Tune);             // where the automatic changes up
+	double FinalDrive(const FRVTune& Tune);                     // as it is written on the axle
+	double Strength(int32 Car, const FRVTune& Tune);            // the engine against its factory one
 	// Runs a fixed set of inputs and writes the car's path, for comparison with the web game.
 	void Trace(const FString& File);
 	// Sends computer drivers over every road, both ways.

@@ -1,4 +1,4 @@
-﻿// The parts of ARVCar about the ghat board: twelve computer drivers, each raced on their home road.
+// The parts of ARVCar about the ghat board: twelve computer drivers, each raced on their home road.
 #include "RVCar.h"
 #include "RVHazards.h"
 #include "RVLegends.h"
@@ -56,7 +56,7 @@ void ARVCar::ShowLegend(float Dt)
 	if (Rival) { Rival->Show(Moment(P), Dt, World.Get(), ChaseCamera->GetComponentLocation()); PaintRivalPlates(); }
 }
 
-void ARVCar::PaintRivalPlates() { for (ARVRival* C : Cars) if (C && C->PlateDraws > 0) { --C->PlateDraws; PaintPlate(C->PlateView, C->Plate); } }
+void ARVCar::PaintRivalPlates() { for (ARVRival* C : Cars) if (C && C->PlateDraws > 0) { --C->PlateDraws; PaintPlate(C->PlateView, C->Plate); if (C->Worn.Vinyls()) RVVinyl::Paint(this, C->VinylView, C->Worn, C->Looks().BodySize, PlateFont, PlateFace); } }
 
 void ARVCar::RaceLegend(int32 I)
 {
@@ -180,11 +180,18 @@ void ARVCar::JudgeLegend()
 	UE_LOG(LogTemp, Display, TEXT("Redline: race against %s: %.2f s, rival %.2f s at %.0f m with %d knocks"), L.Name, MyTime, FriendTime, FoeP.S, FoeP.Impacts);
 	if (!bWon || ((StartS > 0 || bAuto) && !FParse::Param(FCommandLine::Get(), TEXT("rvboard")))) return;
 	if (!Profile.HasGift(Foe + 1)) WonGift = Foe + 1;
+	const bool bFirst = !Profile.Beaten.Contains(L.Key);
 	Profile.Beaten.FindOrAdd(L.Key)++;
 	double& Record = Profile.RivalTimes.FindOrAdd(L.Key);
 	if (Record <= 0 || MyTime < Record) Record = MyTime;
 	if (Foe + 1 < Place()) { Profile.Rank = Foe + 1; bClimbed = true; }
-	Earn(400 + 150 * (RVLegends::List().Num() - Foe));
+	if (Pays())
+	{
+		++Profile.Career.Wins;
+		Earn(RVCareer::LegendPay(Foe, bFirst), FString(L.Name) + TEXT(" beaten"));
+		Gain(bFirst ? 200 + 40 * (RVLegends::List().Num() - 1 - Foe) : 80);
+		Work(RVCareer::EGoal::Legend, 1);
+	}
 	Profile.Save();
 }
 

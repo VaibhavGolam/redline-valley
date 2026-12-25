@@ -15,11 +15,13 @@ struct FRVSeat
 	FVector Stick = FVector(-.018, .674, .274), Handbrake = FVector(-.126, .713, -.1);
 };
 
-// What the driver does: turns the wheel hand over hand, changes gear, works the pedals.
+// What the driver does: turns the wheel, each hand on its own half of it, changes gear, works the pedals.
 class FRVDriver
 {
 public:
 	void Reset();
+	// Turns the wheel through quick bends and reports how the hands moved, for the self-test.
+	static FString Check();
 	// Returns true at the moment the lever goes into gear.
 	bool Update(const FRVCarState& P, double Dt);
 	FRVPose PoseIn(const FRVSeat& Seat) const;
@@ -41,7 +43,7 @@ public:
 
 private:
 	// Off is how far up the rim a hand sits from a quarter to three.
-	struct FArm { double Off = 0, T = 1, Dur = .2, From = 0, To = 0, Awkward = 0; bool bMoving = false; };
+	struct FArm { double Off = 0, T = 1, Dur = .2, From = 0, To = 0, Hold = 1; bool bMoving = false; };
 	FArm Arm[2];
 	double RimSpeed = 0, Quiet = 0, Look = 0;
 	int32 Gear = 1;
@@ -50,7 +52,7 @@ private:
 	double Travel = 0, HoldLever = 0;
 	double Holding = 0; // the hand rests on the lever while the player moves it
 	double Reach() const; // 0 left hand on the wheel, 1 on the gear lever
-	double Grasp() const { return FMath::SmoothStep(0.0, .5, Travel); }
-	double Pull() const { return FMath::SmoothStep(.48, 1.0, Travel); }
+	double Grasp() const { return FMath::SmoothStep(0.0, .62, Travel); }
+	double Pull() const { return FMath::SmoothStep(.58, 1.0, Travel); }
 	void Release(int32 I, double To, double Seconds);
 };

@@ -44,7 +44,7 @@ private:
 	float Wrap(const FString& S, float X, float Y, float Wide, float Size, const FLinearColor& Color);
 	void Press(float X, float Y, float W, float H, ERVHit Kind, int32 Index = 0); // the mouse can press here
 	bool Under(float X, float Y, float W, float H) const; // the pointer is here
-	float List(float X, float Y, float Wide, float Tall, bool bBig); // the current rows; returns the y below them
+	float List(float X, float Y, float Wide, float Tall, bool bBig, int32 Most = 99); // the current rows, at most so many at a time; returns the y below them
 	float Tabs(float X, float Y, float Wide);
 	void Heading(const FString& Kicker, const FString& Title, float X, float Y);
 	void Button(const FString& Label, const FString& Key, float X, float Y, float Wide, const FLinearColor& Color, ERVHit Kind);
@@ -61,6 +61,7 @@ private:
 	void DrawSide(const FString& Kicker, const FString& Title);
 	void DrawSettings();
 	void DrawGarage();
+	void DrawRatios(float X, float Y, float Wide, float Tall, const struct FRVTune& T);
 	void DrawWardrobe();
 	void DrawLobby();
 	void DrawRoads();
@@ -75,6 +76,9 @@ private:
 	void DrawRadio();
 	void DrawCurtain();
 	void DrawCar(float X, float Y);
+	void DrawCareer();
+	void DrawSlip(float X, float Y); // what the drive has paid
+	int32 ListTop = 0;
 	void Coins(float Right, float Y);
 	void Bar(const FString& Label, const FString& Value, float Part, float X, float Y, float Wide);
 };

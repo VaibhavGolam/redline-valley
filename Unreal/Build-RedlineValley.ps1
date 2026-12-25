@@ -69,5 +69,6 @@ foreach ($extra in 'Engine\Binaries\ThirdParty\Vulkan', 'Engine\Extras\GPUDumpVi
 }
 Get-ChildItem $game -Recurse -File -Include *.pdb, Manifest_*.txt | Remove-Item -Force
 
+Copy-Item (Join-Path $here 'READ ME FIRST.txt') $game -Force
 $exe = Get-ChildItem $out -Recurse -Filter RedlineValley.exe | Select-Object -First 1
 Write-Host "== Done: $($exe.FullName)"

@@ -37,6 +37,8 @@ public:
 	FString Plate; // what is written on it
 	int32 PlateDraws = 0;
 	UPROPERTY() TObjectPtr<UTextureRenderTarget2D> PlateView;
+	FRVBuild Worn;
+	UPROPERTY() TObjectPtr<UTextureRenderTarget2D> VinylView; // only for a car with a design of its own
 
 private:
 	UPROPERTY() TObjectPtr<USceneComponent> Root;

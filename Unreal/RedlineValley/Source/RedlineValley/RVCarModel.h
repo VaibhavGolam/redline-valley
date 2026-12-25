@@ -34,6 +34,7 @@ struct FRVCarModel
 	FVector CabinOffset = FVector::ZeroVector;
 	FTransform GaugesAt, RimAt, NeedleAt[2];
 	TMap<FString, FTransform> Spots; // where the moving parts sit
+	FVector BodySize = FVector(200, 85, 140); // of the painted shell, cm
 	double LidOpen = -1.155;         // the bonnet's angle when it is up
 	FRVSeat Inside, Outside;         // the driver in the cockpit, and behind the windows
 	TArray<FVector> Tips;            // ends of the exhaust pipes, on the body
@@ -54,7 +55,8 @@ struct FRVCarModel
 	// The engine bay, gearbox and springs, read when the garage is first opened.
 	bool LoadWorks(UObject* Outer);
 	// Rebuilds what these parts change. Plate is the picture for the number plates.
-	void Dress(const FRVBuild& Build, UObject* Outer, const FRVCarParts& Parts, UTexture* Plate);
+	// Sheet is the picture with the player's own design, or none.
+	void Dress(const FRVBuild& Build, UObject* Outer, const FRVCarParts& Parts, UTexture* Plate, UTexture* Sheet = nullptr);
 	// The highest point of the painted body this far forward of the middle, in metres.
 	double HeightAt(double Forward) const;
 	// Everything the garbage collector must keep.
@@ -90,6 +92,11 @@ private:
 	TMap<FString, FWorn> Worn;
 	FRVBuild Last;
 	FString WorksFile;
+	// The car's own engine, kept while another one stands in the bay.
+	TMap<FString, TArray<FPiece>> OwnEngine;
+	TArray<FTransform> OwnRotors[3];
+	int32 InBay = 0;
+	void SwapEngine(int32 Swap, UObject* Outer);
 
 	void FindTips(const FRVBuild& Build);
 	void ReadParts(const struct FRVPackRef& File, UObject* Outer);

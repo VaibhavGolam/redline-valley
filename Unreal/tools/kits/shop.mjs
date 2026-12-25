@@ -1,6 +1,7 @@
 // Tools that make garage parts which follow a car's own bodywork. Axes as in the web game:
 // +x left, +y up, +z nose, metres. Used by catalogue.mjs while export-vehicles.mjs builds the cars.
 import * as T from 'three'
+import {ROOFED} from './newcars.mjs'
 const {sin, cos, PI, abs, min, max, hypot, sign, sqrt} = Math
 const mix = (a, b, t) => a + (b - a) * t, ease = t => t * t * (3 - 2 * t)
 
@@ -107,7 +108,7 @@ export function shop({id, outside, tools, paint, trim, chrome, tyres, fit, frame
   const {black, carbon, silver, red, titanium, gold, rubber, smoke, bronze} = mats
   const wheels = tyres.map(w => w.position), R = wheels[0].y, arch = R + .075
   const zf = max(...wheels.map(w => w.z)), zr = min(...wheels.map(w => w.z))
-  const boxy = ['suv', 'hatch', 'chimni', 'gadh', 'pravas'].includes(id)
+  const boxy = ['suv', 'hatch', 'chimni', 'gadh', 'pravas', ...ROOFED].includes(id)
   const add = (g, q, m) => mesh(g, q, m, 0, 0, 0), both = fn => { for (const s of [-1, 1]) fn(s) }
   const tube = (g, m, pts, r) => add(g, curve(pts, r), m)
   const lines = new Map(), outline = (y, e) => { const k = y.toFixed(3) + e; if (!lines.has(k)) lines.set(k, body.outline(y, e > 0 ? zf + arch : zr - arch, e)); return lines.get(k) }

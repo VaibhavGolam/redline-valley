@@ -17,14 +17,46 @@ namespace
 	bool Is(const FRVCarState& P, const TCHAR* Id) { return RVDrive::Spec(P).Is(Id); }
 	bool ShortFirst(const FRVCarState& P) { return Is(P, TEXT("sedan")) || Is(P, TEXT("e30")); }
 	int32 TopGear(const FRVCarState& P) { return ShortFirst(P) || Is(P, TEXT("skynix")) ? 5 : 6; }
-	double Ratio(const FRVCarState& P, int32 Gear)
+	double Stock(const FRVCarState& P, int32 Gear)
 	{
 		if (Gear < 0 || Gear > TopGear(P)) return 0;
 		static const double Closer[7] = {0, -.032, -.014, .002, .008, -.022, -.022};
 		const double R = ShortFirst(P) ? SedanBox[Gear] : Is(P, TEXT("skynix")) ? SkynixBox[Gear] : Standard[Gear];
 		return Gear ? R * (1 + P.Tune.Box * Closer[Gear]) : R;
 	}
-	double ShiftPoint(const FRVCarState& P) { return Is(P, TEXT("hatch")) ? 6370 : ShiftRpm; }
+	// With the player's own gears a ratio never crosses its neighbour's, nor leaves a gap the engine falls into.
+	double Ratio(const FRVCarState& P, int32 Gear)
+	{
+		if (!P.Tune.bGears || Gear < 0 || Gear > TopGear(P)) return Stock(P, Gear);
+		if (Gear == 0) return Stock(P, 0) * P.Tune.Final;
+		double Last = 0, Before = 0;
+		for (int32 g = 1; g <= Gear; ++g)
+		{
+			const double Base = Stock(P, g);
+			double R = Base * P.Tune.Final * P.Tune.Gear[g];
+			if (g > 1) R = FMath::Clamp(R, Last * FMath::Min(.58, Base / Before), Last * FMath::Max(.95, Base / Before));
+			Last = R; Before = Base;
+		}
+		return Last;
+	}
+	bool TwinCam(const FRVCarState& P) { return P.Tune.Swap ? P.Tune.Swap == 1 : Is(P, TEXT("hatch")); }
+	double ShiftPoint(const FRVCarState& P) { return TwinCam(P) ? 6370 : ShiftRpm; }
+	// How hard an engine pulls in the car it was made for.
+	double Pulls(const FRVCarSpec& C, double Lift) { return C.bMade ? C.Pull : C.Is(TEXT("suv")) ? .79 : C.Is(TEXT("hatch")) ? .91 + .165 * Lift : C.Is(TEXT("skynix")) ? 1.095 : 1; }
+	// A bigger car is heavier and takes more moving.
+	double Burden(const FRVCarSpec& C) { return 1 - .12 * (C.Width * C.Length / 1.762 - 1); }
+	double Swapped(const FRVCarSpec& C, int32 Swap, double Lift) { const FRVCarSpec& E = RVSwap::Engine(C, Swap); return Pulls(E, Lift) * Burden(C) / Burden(E); }
+	double Mass(int32 Swap) { return RVSwap::List().IsValidIndex(Swap - 1) ? RVSwap::List()[Swap - 1].Mass : 0; }
+	double Topmost(const FRVCarSpec& C, int32 Swap) { return Swap ? (C.Max + RVSwap::Engine(C, Swap).Max) / 2 : C.Max; }
+	// What other gears do to the pull: shorter ones pull harder but are used up sooner.
+	double Leverage(const FRVCarState& P, double Speed)
+	{
+		const double At = ShiftPoint(P);
+		int32 Same = P.Gear;
+		while (Same > 1 && Speed * Stock(P, Same - 1) < At && Speed * Ratio(P, Same - 1) >= At) --Same;
+		while (Same < TopGear(P) && Speed * Stock(P, Same) >= At) ++Same;
+		return FMath::Pow(Ratio(P, P.Gear) / Stock(P, Same), .7);
+	}
 	double Sign(double X) { return X > 0 ? 1.0 : X < 0 ? -1.0 : 0.0; }
 	double Sq(double X) { return X * X; }
 
@@ -52,7 +84,7 @@ namespace
 		return Damage;
 	}
 
-	struct FSlideArgs { double Input; bool bGas, bBrake, bHand; double Pull, Traction, Gravity, Top; bool bHeavy, bAble; };
+	struct FSlideArgs { double Input; bool bGas, bBrake, bHand; double Pull, Traction, Gravity, Top; bool bHeavy, bAble; double Fades = 1, Angle = 1, Spins = 1; };
 
 	// A drift. A flick of the handbrake with the wheel turned starts it. After that throttle and steering
 	// hold it for as long as the corner lasts: more lock, more angle; a dab of opposite lock trims it and
@@ -75,10 +107,10 @@ namespace
 		P.Idle = FMath::Abs(K.Input) < .15 && !K.bHand ? P.Idle + D * (bInBend ? .16 : 1) : 0;
 		// Held on the throttle with the wheel turned in, a slide lasts through a hairpin. Otherwise the tyres bite.
 		const bool bDriven = K.bGas && (Into > .12 || (bInBend && Into > -.3));
-		P.Hold = K.bHand ? 1 : FMath::Max(0.0, P.Hold - D * (bDriven ? .13 : K.bGas ? 1.3 : 2.4));
+		P.Hold = K.bHand ? 1 : FMath::Max(0.0, P.Hold - D * (bDriven ? .13 : K.bGas ? 1.3 : 2.4) * K.Fades);
 		const double Fade = (1 - FMath::Min(1.0, FMath::Max(0.0, P.Idle - .1) / .2)) * FMath::Min(1.0, P.Hold / .4);
 		const double Fast = 1 - .3 * Smoothstep(26, 46, V);
-		const double Want = (.3 + .34 * FMath::Max(0.0, Into) + (K.bHand ? .1 : 0)) * (.5 + .5 * Gas) * Fast * Fade * (K.bHeavy ? .86 : 1) + .5 * FMath::Min(0.0, Into);
+		const double Want = (.3 + .34 * FMath::Max(0.0, Into) + (K.bHand ? .1 : 0)) * (.5 + .5 * Gas) * Fast * Fade * (K.bHeavy ? .86 : 1) * K.Angle + .5 * FMath::Min(0.0, Into);
 		P.Swing += (50 * (S * Want - B) - 13.4 * P.Swing) * D;
 		const double N = ClampAbs(B + P.Swing * D, 1.05), Size = FMath::Abs(N);
 		// The tyres still pull the car round the corner, harder at a bigger angle.
@@ -99,7 +131,7 @@ namespace
 		P.A -= Turn; P.V = Speed * FMath::Cos(N); P.Lat = Speed * FMath::Sin(N);
 		P.Yaw += (Turn / D - P.Yaw) * (1 - FMath::Exp(-16 * D));
 		P.Drift += (1 - P.Drift) * (1 - FMath::Exp(-10 * D)); P.Slip = Size;
-		P.WheelSlip = FMath::Max(P.WheelSlip, .62 * Gas);
+		P.WheelSlip = FMath::Max(P.WheelSlip, .62 * Gas * K.Spins);
 		if (Size > .2) P.Charge += D * FMath::Min(1.3, Size / .5);
 		if (N * S < .04)
 		{
@@ -112,6 +144,14 @@ namespace
 }
 
 const FRVCarSpec& RVDrive::Spec(const FRVCarState& P) { return FRVFleet::Get().Car(P.Car); }
+
+namespace { FRVCarState Bare(int32 Car, const FRVTune& Tune) { FRVCarState P; P.Car = Car; P.Tune = Tune; return P; } }
+int32 RVDrive::Layout(int32 Car, const FRVTune& Tune) { return FMath::Clamp(Tune.Drive ? Tune.Drive : FRVFleet::Get().Car(Car).Drive, 1, 3); }
+int32 RVDrive::Gears(int32 Car) { return TopGear(Bare(Car, FRVTune())); }
+double RVDrive::Geared(int32 Car, const FRVTune& Tune, int32 Gear) { return Ratio(Bare(Car, Tune), Gear); }
+double RVDrive::ShiftAt(int32 Car, const FRVTune& Tune) { return ShiftPoint(Bare(Car, Tune)); }
+double RVDrive::FinalDrive(const FRVTune& Tune) { return 3.9 * Tune.Final; }
+double RVDrive::Strength(int32 Car, const FRVTune& Tune) { const FRVCarSpec& C = FRVFleet::Get().Car(Car); return Tune.Swap ? Swapped(C, Tune.Swap, .4) / Pulls(C, .4) : 1; }
 
 FRVCarState RVDrive::Start(double S, int32 Car, const FRVTune& Tune)
 {
@@ -164,6 +204,8 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	const FRVTune& Tune = P.Tune;
 	const bool Suv = Is(P, TEXT("suv")), Hatch = Is(P, TEXT("hatch")), Sky = Is(P, TEXT("skynix")), bShort = ShortFirst(P);
 	const double Width = Car.Width, Length = Car.Length;
+	const int32 Way = Layout(P.Car, Tune);
+	const bool bFront = Way == 1, bAll = Way == 3; // neither: rear-wheel drive, as in the browser game
 	const bool KW = K.Throttle > .08, KS = K.Brake > .08;
 
 	P.bClutch = P.bManual && K.Clutch;
@@ -190,7 +232,7 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	P.Rpm = Follow(P.Rpm, (P.bClutch || P.Gear < 0) ? 910 + 5350 * P.Gas
 		: FMath::Max(910 + 1350 * P.Gas, FMath::Min(6640.0, Rpm * (1 + P.WheelSlip * .14))), 15, D);
 	// Dual cam profile. Hysteresis prevents chatter at the crossover.
-	P.bHighCam = Hatch && !Rev && P.Gear > 0 && !P.bClutch && P.Shift < .075 && P.Gas > .42 && P.Rpm > (P.bHighCam ? 4620 : 4900);
+	P.bHighCam = TwinCam(P) && !Rev && P.Gear > 0 && !P.bClutch && P.Shift < .075 && P.Gas > .42 && P.Rpm > (P.bHighCam ? 4620 : 4900);
 	P.Lift = Follow(P.Lift, P.bHighCam ? 1 : 0, P.bHighCam ? 19 : 28, D);
 	const bool Hand = K.Handbrake;
 	const bool Off = FMath::Abs(P.Side) > 3.95;
@@ -201,7 +243,7 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	P.Lock = Follow(P.Lock, Hand ? 1 : 0, Hand ? 20 : 11, D);
 	// Brake and accelerator together: the front brakes hold and the driven wheels spin.
 	const bool Burning = KW && KS && !Rev && P.Gear > 0 && !Hand && !P.bClutch && Speed < 8;
-	P.Burn = Follow(P.Burn, Burning ? 1 : 0, Burning ? 5 : 7, D);
+	P.Burn = Follow(P.Burn, Burning ? bAll ? .6 : 1 : 0, Burning ? 5 : 7, D);
 	if (P.Burn < .004) P.Burn = 0;
 
 	double Acc = P.Gas * (Rev ? -4.5 : 8.1 / (1 + Speed * .019)) * (P.Shift > .09 * Tune.Shift ? .24 : 1);
@@ -214,11 +256,16 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	double Pull = Acc;
 	if (P.Brake > 0) Acc = 0;
 	const double Power = 1 - .5 * P.Damage;
-	const double Body = (Car.bMade ? Car.Pull : Suv ? .79 : Hatch ? .91 + .165 * P.Lift : 1) * (1 - .2 * Wet);
+	const double Body = (Tune.Swap ? Swapped(Car, Tune.Swap, P.Lift) : Car.bMade ? Car.Pull : Suv ? .79 : Hatch ? .91 + .165 * P.Lift : 1) * (1 - .2 * Wet);
 	Acc *= Power * Body; Pull *= Power * Body * Tune.Power * (1 + Tune.Boost * P.Boost);
 	const double Spool = Tune.Turbo && P.Gear > 0 && !P.bClutch && P.Brake <= 0 && P.Shift < .04 ? P.Gas * FMath::Clamp((P.Rpm - 1850) / 2840, 0.0, 1.0) : 0;
 	P.Boost = Follow(P.Boost, Spool, Spool > P.Boost ? (Tune.Turbo == 1 ? 3.7 : 5) : 8, D);
-	if (!Rev) Acc *= Tune.Power * (1 + Tune.Boost * P.Boost) * (Sky ? 1.095 : 1);
+	if (!Rev) Acc *= Tune.Power * (1 + Tune.Boost * P.Boost) * (Sky && !Tune.Swap ? 1.095 : 1);
+	if (Tune.bGears && !Rev && P.Gear > 0)
+	{
+		const double Lever = Rpm > 6490 ? 0 : Leverage(P, Speed);
+		Acc *= Lever; Pull *= Lever;
+	}
 
 	// Driven axle friction circle. Longitudinal torque consumes the rear tyres' cornering
 	// capacity. Front steering remains available under power.
@@ -230,40 +277,45 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	}
 	if (Sky && Rpm > 6490) Acc = 0;
 	Acc *= 1 - P.Lock;
-	const double Load = .5 + ClampAbs(Acc * .016 - .07 * P.Pressure, .13);
+	// Pulling away lifts the nose: good for driven rear wheels, bad for front ones. Four wheels share the whole car.
+	const double Shifted = ClampAbs(Acc * .016 - .07 * P.Pressure, .13);
+	const double Load = bAll ? .84 : bFront ? .6 - Shifted : .5 + Shifted;
 	// Heat from work at the contact patch, airflow and water cooling. Wear is a fraction.
 	static constexpr double Optimum[] = {72, 82, 91, 54}, Life[] = {1.48, 1, .67, 1.18};
 	const int32 Rubber = P.Compound;
 	const double Scrub = FMath::Min(2.0, P.Slip * 2 + P.WheelSlip + Glide * P.Lock + .6 * P.Burn);
 	const double Work = Speed * (.059 + .044 * FMath::Abs(P.Yaw * Speed) / 10 + .14 * P.Pressure + .54 * Scrub) + P.Burn * 13;
 	P.TyreC = FMath::Clamp(P.TyreC + D * (Work * (Rubber == 0 ? 1.2 : 1) - (P.TyreC - 24) * (.019 + Speed * .00062 + Wet * .039)), 24., 155.);
-	P.Wear = FMath::Min(1., P.Wear + D * Life[Rubber] * (Speed * (1 + 7 * Scrub) + 55 * P.Burn) / 82000 * (1 + Smoothstep(98, 140, P.TyreC) + (Rubber == 3 ? 2 * (1 - Wet) : 0)));
+	P.Wear = FMath::Min(1., P.Wear + D * Life[Rubber] * (Speed * (1 + 7 * Scrub) + 55 * P.Burn) / 82000 * (1 + Smoothstep(98, 140, P.TyreC) + (Rubber == 3 ? 2 * (1 - Wet) : 0)) * Tune.Rub);
 	const double Bias = Rubber == 3 ? -.105 + .29 * Wet : Rubber == 0 ? .055 - .11 * Wet : Rubber == 2 ? -.026 : 0;
 	P.GripScale = 1 + Bias - .09 * Smoothstep(14, 67, FMath::Abs(P.TyreC - Optimum[Rubber])) - .19 * P.Wear * P.Wear;
 	P.DiscC = FMath::Clamp(P.DiscC + D * (Speed * P.Pressure * (Suv ? 4.4 : 3.8) / Tune.Stop - (P.DiscC - 26) * (.021 + .00073 * Speed + .018 * Wet)), 26., 930.);
 	P.Fade = Smoothstep(420, 750, P.DiscC);
 	const double Locked = P.bABS ? 0. : Smoothstep(.78 - .17 * Wet, .99, P.Pressure) * Smoothstep(2, 8, Speed);
-	const double Budget = P.GripScale * (Off ? 8.8 : 14.3) * Tune.Grip * Load * (1 - .39 * Wet) * (1 - .85 * P.Lock * Glide);
+	const double Budget = P.GripScale * (Off ? 8.8 : 14.3) * Tune.Grip * Load * (1 - .39 * Wet) * (1 - .85 * P.Lock * Glide) * (Tune.Bite * (1 + .06 * Tune.PowerLock));
 	const double Demand = FMath::Min(.98, FMath::Abs(P.Yaw * P.V) * .48 / FMath::Max(.1, Budget));
 	const double Available = Budget * FMath::Sqrt(1 - Demand * Demand);
 	const double Excess = FMath::Max(0.0, FMath::Abs(Acc) - Available);
 	const bool Controlled = P.bTC && !Hand && !P.Skid && !Burning && Excess > 0;
 	Acc = ClampAbs(Acc, Available * (Controlled ? .94 : 1.));
 	P.WheelSlip = Follow(P.WheelSlip, Hand ? 0 : FMath::Min(1.0, Excess * (Controlled ? .045 : .32)), Excess > 0 ? 12 : 7, D);
-	const double RearGrip = FMath::Sqrt(FMath::Max(.25, 1 - Sq(Acc / Budget))) * (1 - .31 * P.WheelSlip);
+	// What the driven tyres have left for the bend. At the back that loosens the tail, at the front it pushes wide.
+	const double Left = FMath::Sqrt(FMath::Max(.25, 1 - Sq(Acc / Budget))) * (1 - .31 * P.WheelSlip);
+	const double RearGrip = bFront ? 1 : bAll ? 1 - .4 * (1 - Left) : Left;
+	const double Push = bFront ? .55 + .45 * Left : bAll ? .82 + .18 * Left : 1;
 	if (P.Burn > 0)
 	{
 		P.WheelSlip = FMath::Max(P.WheelSlip, P.Burn);
-		if (Burning) P.Rpm = Follow(P.Rpm, 6050 + 260 * FMath::Sin(P.RearSpin * .9), 7, D);
+		if (Burning) P.Rpm = Follow(P.Rpm, 6050 + 260 * FMath::Sin((bFront ? P.Spin : P.RearSpin) * .9), 7, D);
 	}
 	const double From = P.V, Gravity = (Speed > .15 || P.Gas > .12) ? 9.81 * FMath::Sin(FMath::Atan(Incline)) : 0;
 	// The push out of a good drift.
 	if (P.Kick > 0) { if (P.Gas > .3 && !Rev) Acc += 5.5 * P.Kick; P.Kick = FMath::Max(0.0, P.Kick - D * 1.05); }
 	const double Drag = (!P.bClutch && P.Gear > 0) ? (1 - P.Gas) * Rpm * .00015 : 0;
 	const double NewV = P.V + (Acc - Gravity - Sign(P.V) * Drag) * D;
-	const double Top = Car.Max + 2 * Tune.Box + Tune.Motor;
-	P.V = ClampAbs(Sign(NewV) * FMath::Max(0.0, FMath::Abs(NewV) - D * (.42 + .00145 * Speed * Speed
-		+ (13.6 * P.GripScale * (1 - .38 * P.Fade) * (1 - .22 * Locked) * P.Pressure * Tune.Stop * Car.Stop + (9.2 - 1.2 * Glide) * P.Lock) * (1 - .31 * Wet) * (Suv ? .92 : 1) + (Off ? 2 : 0))), Top);
+	const double Top = Topmost(Car, Tune.Swap) + 2 * Tune.Box + Tune.Motor;
+	P.V = ClampAbs(Sign(NewV) * FMath::Max(0.0, FMath::Abs(NewV) - D * (.42 + Tune.Scrub + .00145 * Speed * Speed
+		+ (13.6 * Tune.Bite * P.GripScale * (1 - .38 * P.Fade) * (1 - .22 * Locked) * P.Pressure * Tune.Stop * Car.Stop + (9.2 - 1.2 * Glide) * P.Lock) * (1 - .31 * Wet) * (Suv ? .92 : 1) + (Off ? 2 : 0))), Top);
 	if (Rev) P.V = FMath::Max(-9.0, P.V);
 
 	const double Input = FMath::Clamp((double)K.Steer, -1.0, 1.0);
@@ -271,9 +323,11 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	const int32 AlongSign = FMath::Cos(P.A - T.Angle(P.S)) >= 0 ? 1 : -1;
 	const bool Leaving = Rail * Input * AlongSign > 0;
 	P.SteerAmount = Follow(P.SteerAmount, Input, Leaving ? 40 : Input * P.SteerAmount > 0 ? 12 : 19, D);
-	const double Traction = P.GripScale * (1 - .56 * Locked) * (Off ? 8 : 13.65) * Tune.Grip * Car.Hold * (1 - Wet * .32) * (Suv ? .91 : 1);
+	const double Traction = P.GripScale * (1 - .56 * Locked) * (Off ? 8 : 13.65) * Tune.Grip * Car.Hold * Tune.Corner * (1 - Wet * .32) * (Suv ? .91 : 1);
 	if (P.Skid) P.V = From;
-	const FSlideArgs Args{Input, KW, KS, P.bHandbrake, P.Gear > 0 ? Pull : 0, Traction, Gravity, Top, Suv, !Rev && P.Gear > 0};
+	const FSlideArgs Args{Input, KW, KS, P.bHandbrake, P.Gear > 0 ? Pull : 0, Traction, Gravity, Top, Suv, !Rev && P.Gear > 0,
+		// Driven front wheels pull a slide straight; a locked differential keeps the tail out.
+		(bFront ? 2.1 : bAll ? 1.2 : 1) * (1 - .35 * Tune.PowerLock), (bFront ? .82 : bAll ? .94 : 1) * (1 + .06 * Tune.PowerLock), bFront ? .3 : 1};
 	if (!Slide(P, Args, D))
 	{
 		const bool Counter = P.Lat * Input < 0;
@@ -281,23 +335,25 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 		const double Corner = Smoothstep(.04, .72, FMath::Abs(P.SteerAmount));
 		const double Saturation = Smoothstep(.35, 1, FMath::Abs(P.Yaw) * Speed / Traction);
 		const double Breakout = P.Lock * FMath::Max(Corner, Smoothstep(.055, .25, Slip));
-		const double SpinOut = P.WheelSlip * Corner * Saturation * .54;
+		const double SpinOut = P.WheelSlip * Corner * Saturation * (bFront ? .14 : bAll ? .34 : .54);
 		const double Sustain = Smoothstep(.1, .36, Slip) * P.Gas * (1 - P.Pressure) * (.66 + .25 * P.WheelSlip) * (Counter ? .38 : 1);
 		// Without the handbrake the car grips. Drifts are always on purpose.
 		const double Drift = Off || Rev || !P.bHandbrake ? 0 : Glide * FMath::Max3(Breakout, SpinOut, Sustain);
 		P.Drift = Follow(P.Drift, Drift, Drift > P.Drift ? 10 : Counter ? 7 : 3.5, D);
 		double Target = P.V * P.SteerAmount * .238 / (1 + .014 * Speed + .0029 * Speed * Speed);
 		Target *= Car.bMade ? Car.Turn : Suv ? .885 : Hatch ? 1.11 : Sky ? 1.047 : 1;
-		const double Grip = Traction * (1 + .12 * P.Brake), YawLimit = Grip / FMath::Max(1.0, Speed);
-		const double Rotation = P.Drift * (Suv ? .72 : .92) * (1 + .38 * Wet) * (1 - .63 * Smoothstep(.35, .7, Slip));
-		P.Yaw = Follow(P.Yaw, ClampAbs(Target, YawLimit) * (1 + (P.bESC && !Hand ? .42 : 1.) * (Rotation + .21 * (1 - RearGrip))), (Counter ? 19 : 15) * Tune.Grip, D);
+		// Weight over the nose, the toe of the wheels, and the differential on and off the accelerator.
+		Target *= (1 - .02 * Mass(Tune.Swap)) * (1 - .02 * Tune.ToeF) * (1 - .025 * Tune.ToeR) * (1 - .05 * Tune.PowerLock * P.Gas) * (1 - .06 * Tune.CoastLock * (1 - P.Gas));
+		const double Grip = Traction * (1 + .12 * P.Brake), YawLimit = Grip * Push / FMath::Max(1.0, Speed);
+		const double Rotation = P.Drift * (Suv ? .72 : .92) * (1 + .38 * Wet) * (1 - .63 * Smoothstep(.35, .7, Slip)) * (1 - .15 * Tune.ToeR);
+		P.Yaw = Follow(P.Yaw, ClampAbs(Target, YawLimit) * (1 + (P.bESC && !Hand ? .42 : 1.) * (Rotation + .21 * (1 - RearGrip))), (Counter ? 19 : 15) * Tune.Grip * (1 - .18 * Tune.ToeF), D);
 		const double Turn = P.Yaw * D;
 		P.A -= Turn;
 		// Steering during a burnout swings the tail around the front wheels.
 		if (P.Burn > .05)
 		{
 			const double A0 = P.A, Reach = Length * .66;
-			P.A -= P.SteerAmount * P.Burn * 1.75 * D;
+			P.A -= P.SteerAmount * P.Burn * 1.75 * (bFront ? .3 : 1) * D;
 			P.X += Reach * (FMath::Sin(A0) - FMath::Sin(P.A)); P.Z += Reach * (FMath::Cos(A0) - FMath::Cos(P.A));
 		}
 		// Rotate momentum into body space. The sideways component comes from the forward
@@ -309,7 +365,7 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 			P.Lat = P.Lat * C + VX * S;
 		}
 		else P.Lat += Turn * P.V;
-		const double Stiffness = (Off ? 4 : 8.6) * (1 - .36 * Wet) * RearGrip;
+		const double Stiffness = (Off ? 4 : 8.6) * (1 - .36 * Wet) * RearGrip * (1 + .2 * Tune.ToeR) * (1 + .12 * Tune.CoastLock * (1 - P.Gas));
 		const double Skid = FMath::Min(.93, FMath::Max(P.Drift * .87, P.Lock * .84 * Glide));
 		const double Recovery = Counter ? 1.7 * Glide : 0;
 		P.Lat *= FMath::Exp(-D * ((P.bESC && !Hand ? 3 * Smoothstep(.03, .23, Slip) : 0) + Stiffness * (1 - Skid) + Recovery + (1 - Glide) * P.Lock * 10));
@@ -341,8 +397,9 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	const double Crest = (T.Grade(P.S + 1.4) - T.Grade(P.S - 1.4)) * Speed * Speed / 2.8;
 	Spring(P.Heave, P.HeaveRate, ClampAbs(-Crest * .0025 + FMath::Sin(P.S * 1.37) * .00021 * Speed, .038), Frequency * 1.6);
 	const double RollStep = P.V * D / Car.Wheel;
-	P.Spin += RollStep;
-	P.RearSpin += (Hand ? 0 : RollStep * (1 + .48 * P.WheelSlip)) + Sign(Acc) * P.WheelSlip * D * 6 + P.Burn * D * 46;
+	const double SlipF = bFront || bAll ? P.WheelSlip : 0, SlipR = bFront ? 0 : P.WheelSlip;
+	P.Spin += RollStep * (1 + .48 * SlipF) + Sign(Acc) * SlipF * D * 6 + (bFront || bAll ? P.Burn * D * 46 : 0);
+	P.RearSpin += (Hand ? 0 : RollStep * (1 + .48 * SlipR)) + Sign(Acc) * SlipR * D * 6 + (bFront ? 0 : P.Burn * D * 46);
 	P.X += (FMath::Sin(P.A) * P.V + FMath::Cos(P.A) * P.Lat) * D;
 	P.Z += (FMath::Cos(P.A) * P.V - FMath::Sin(P.A) * P.Lat) * D;
 
@@ -432,7 +489,10 @@ void RVDrive::Trace(const FString& File)
 	{
 		FRVBuild B;
 		if (Car % 2) { B.Part[RVPart::Motor] = 1 + Car % 3; B.Part[RVPart::Turbo] = 1 + Car / 2 % 2; B.Part[RVPart::Box] = 1 + Car % 3; B.Part[RVPart::Springs] = 1 + Car / 2 % 3; B.Part[RVPart::Brakes] = 1 + Car % 3; }
-		return FRVTune(B);
+		// The browser game drives every car by its rear wheels, and this is the comparison with it.
+		FRVTune T(B);
+		T.Drive = 2;
+		return T;
 	};
 	for (int32 Car = 0; Car < Cars.Num(); ++Car)
 	{
@@ -570,7 +630,7 @@ FRVInput RVDrive::Bot(FBot& B, const FRVCarState& P, double D)
 	const FRVTrack& T = FRVTrack::Get();
 	FRVInput K;
 	const double Side = P.Side, V = P.V > 0 ? FMath::Sqrt(P.V * P.V + P.Lat * P.Lat) : 0;
-	const double Hold = 13.65 * P.Tune.Grip * Spec(P).Hold * (1 - P.Wet * .32);
+	const double Hold = 13.65 * P.Tune.Grip * P.Tune.Corner * Spec(P).Hold * (1 - P.Wet * .32);
 	double Limit = 99, Sharp = 0, Turning = 0;
 	for (double Q = 0; Q < 10 + V * 3.2; Q += 5)
 	{

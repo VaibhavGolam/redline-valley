@@ -10,13 +10,13 @@ import path from 'node:path'
 import {createHash} from 'node:crypto'
 import {fitCabin} from './cabins/fit.mjs'
 import {fitTyres} from './tyre.mjs'
-import {kits, swap} from './kits/hook.mjs'
+import {kits, swap, openGarage as opened} from './kits/hook.mjs'
 
 const out = process.env.RV_CARS_OUT || path.join(process.cwd(), 'Unreal/RedlineValley/Content/Data/Cars')
 fs.mkdirSync(out, {recursive: true})
 // The garage keeps its tables to itself. Let the exporter read them without touching the web game.
 const openGarage = {name: 'open-garage', setup(b) {
-  b.onLoad({filter: /Web.garage\.mjs$/}, a => ({loader: 'js', contents: fs.readFileSync(a.path, 'utf8') + '\nexport {titles, tabs, details, focus, shot}\n'}))
+  b.onLoad({filter: /Web.garage\.mjs$/}, opened('titles, tabs, details, focus, shot'))
   // The driver's pieces before they are joined, what each material is for, and more hairstyles.
   b.onLoad({filter: /Web.driver-model\.mjs$/}, a => ({loader: 'js', contents: swap(fs.readFileSync(a.path, 'utf8'), [
     ['lists.get(key).list.push(g)', 'lists.get(key).list.push(g);outfit.raw?.push({o,m:o.material,kind,g:g.clone()})'],

@@ -25,15 +25,16 @@ const signs = [
   {id: 'view', w: 760, h: 234, bg: '#17534c', edge: '#ffda81', lines: [['निसर्ग दर्शन', 92, '#fff8dd', 88], ['आंबोली घाट', 56, '#ffe289', 182]]},
   {id: 'menu', w: 640, h: 168, bg: '#23282a', edge: '#8a7a52', lines: [['चहा १०   वडापाव २०', 50, '#f3ecd6', 54], ['कांदा भजी ४०   मिसळ ६०', 50, '#f3ecd6', 116]]},
   {id: 'bus_board', w: 620, h: 100, bg: '#101213', lines: [['सावंतवाडी - आंबोली', 62, '#ffb52e', 52]]},
-  {id: 'bus_side', w: 1010, h: 98, bg: '#e9dfc2', lines: [['सह्याद्री राज्य परिवहन', 70, '#9c1218', 50]]},
-  {id: 'bus_back', w: 760, h: 88, bg: '#e9dfc2', lines: [['सुरक्षित अंतर ठेवा', 58, '#9c1218', 46]]},
-  {id: 'bus_logo', w: 160, h: 160, round: true, bg: '#e9dfc2', lines: [['एस.टी.', 52, '#9c1218', 82]]},
+  {id: 'bus_logo', w: 160, h: 160, round: true, ring: '#d92a20', bg: '#f0c232', lines: [['एस.टी.', 52, '#9c1218', 82]]},
   {id: 'truck_front', w: 640, h: 84, bg: '#f0c21f', lines: [['जय महाराष्ट्र', 62, '#8c1414', 44]]},
   {id: 'truck_board', w: 760, h: 112, bg: '#8c1414', edge: '#f0c21f', lines: [['सह्याद्री ट्रान्सपोर्ट', 70, '#ffe9a8', 58]]},
   {id: 'horn_ok', w: 1000, h: 152, bg: '#f0c21f', edge: '#14529a', lines: [['HORN  OK  PLEASE', 100, '#b01818', 80]]},
   {id: 'truck_back', w: 860, h: 96, bg: '#1b5f8a', lines: [['पुन्हा भेटू  •  शुभ प्रवास', 62, '#ffe9a8', 50]]},
   {id: 'auto_back', w: 560, h: 88, bg: '#e9b016', lines: [['सावकाश जा', 62, '#151515', 46]]},
-  {id: 'plate_bus', w: 380, h: 90, bg: '#f2c319', edge: '#111', lines: [['MH 07 C 4418', 58, '#111', 48]]}, {id: 'plate_truck', w: 380, h: 90, bg: '#f2c319', edge: '#111', lines: [['MH 09 BC 731', 58, '#111', 48]]},
+  {id: 'plate_bus', w: 240, h: 146, bg: '#f2c319', edge: '#111', lines: [['MH-07', 58, '#111', 48], ['C-4418', 60, '#111', 102]]}, {id: 'plate_bus_mr', w: 240, h: 146, bg: '#f2c319', edge: '#111', lines: [['एमएच-०७', 54, '#111', 50], ['सी-४४१८', 56, '#111', 104]]},
+  {id: 'bus_service', w: 520, h: 100, bg: '#efece4', lines: [['परिवर्तन २×२', 72, '#b5141a', 54]]}, {id: 'bus_badge', w: 300, h: 62, bg: '#2c3134', lines: [['SAHYADRI', 48, '#c9ccc8', 33]]},
+  {id: 'bus_back', w: 560, h: 82, bg: '#d92a20', lines: [['सुरक्षित अंतर ठेवा', 62, '#f1e6dc', 46]]}, {id: 'bus_depot', w: 270, h: 90, bg: '#d92a20', edge: '#f1e6dc', lines: [['सावंतवाडी', 48, '#f1e6dc', 50]]},
+  {id: 'plate_truck', w: 380, h: 90, bg: '#f2c319', edge: '#111', lines: [['MH 09 BC 731', 58, '#111', 48]]},
   {id: 'plate_auto', w: 300, h: 100, bg: '#f2c319', edge: '#111', lines: [['MH 07', 42, '#111', 32], ['J 2046', 46, '#111', 74]]}, {id: 'plate_bike', w: 200, h: 100, bg: '#f4f4f0', edge: '#111', lines: [['MH 07', 38, '#111', 32], ['AB 5190', 42, '#111', 74]]},
   {id: 'plate_car', w: 400, h: 88, bg: '#f4f4f0', edge: '#111', lines: [['MH 07 Q 3852', 58, '#111', 47]]}]
 const marks = {}
@@ -155,18 +156,20 @@ const mirror = m => { const o = new Model(marks), f = new T.Matrix4().makeScale(
 
 const vehicles = [], props = {}
 for (const name of Object.keys(cars)) made[name] = carModel(name)
-const light = {bus: 15000, truck: 16000, rickshaw: 13000, bike: 13000, scooter: 11000}
+const light = {bus: 26000, truck: 16000, rickshaw: 13000, bike: 13000, scooter: 11000}
 const small = {bike: 2400, scooter: 2200}
 for (const [name, v] of Object.entries(made)) {
   if (looks && !looks.includes(name)) continue
   const left = v.left || v.wheel, right = v.right || mirror(v.wheel)
   const body = new Model(marks); body.take(v.model)
   if (folk['driver_' + name]) {
-    const who = person('driver_' + name, small[name] ? 6500 : 3000); body.take(who)
+    const who = person('driver_' + name, small[name] ? 6500 : name === 'bus' ? 5500 : 3000); body.take(who)
+    // Travellers: only what shows above the window sill.
+    for (const [who, x, y, z] of v.riders || []) { const all = new Model(marks); all.take(person(who, 1100), x, y, z); for (const q of all.pieces) body.pieces.push({...q, i: q.i.filter((_, k) => { const f = k - k % 3; return Math.max(q.p[q.i[f] * 3 + 1], q.p[q.i[f + 1] * 3 + 1], q.p[q.i[f + 2] * 3 + 1]) > 1.55 })}) }
     if (v.driver?.helmet) { const [x, y, z] = folk['driver_' + name].eye; body.take(M.helmet([x, y + .045, z - .01], v.driver.helmet)) }
   }
   const at = v.wheels.map(w => [w[0] >= 0 ? left : right, w.slice(0, 3)])
-  const l = levels(body, light[name] || 15000, small[name] || 4200, at, light[name] ? .004 : .009)
+  const l = levels(body, light[name] || 15000, small[name] || (name === 'bus' ? 7500 : 4200), at, light[name] ? .004 : .009)
   const spin = w => levels(w, name === 'bike' ? 2600 : 1600, 0, null, .008, true).near
   vehicles.push({name, half: v.half, radius: v.radius, wheels: v.wheels, beams: v.beams, paint: v.paint.map(c => c === null ? v.own : new T.Color(c).toArray()), near: l.near, far: l.far, wheelL: spin(left), wheelR: spin(right)})
 }
@@ -206,7 +209,7 @@ try {
   const atlas = await page.evaluate(async list => {
     await document.fonts.ready; const c = document.getElementById('a').getContext('2d'); c.fillStyle = '#777'; c.fillRect(0, 0, 2048, 2048)
     for (const s of list) {
-      c.save(); c.translate(s.x, s.y); c.fillStyle = s.bg; if (s.round) { c.fillStyle = '#b5141a'; c.fillRect(-3, -3, s.w + 6, s.h + 6); c.beginPath(); c.arc(s.w / 2, s.h / 2, s.w / 2 - 6, 0, 7); c.fillStyle = s.bg; c.fill() } else c.fillRect(-3, -3, s.w + 6, s.h + 6)
+      c.save(); c.translate(s.x, s.y); c.fillStyle = s.bg; if (s.round) { c.fillStyle = s.ring || '#b5141a'; c.fillRect(-3, -3, s.w + 6, s.h + 6); c.beginPath(); c.arc(s.w / 2, s.h / 2, s.w / 2 - 6, 0, 7); c.fillStyle = s.bg; c.fill() } else c.fillRect(-3, -3, s.w + 6, s.h + 6)
       if (s.edge) { c.strokeStyle = s.edge; c.lineWidth = Math.max(3, s.h * .04); c.strokeRect(s.h * .06, s.h * .06, s.w - s.h * .12, s.h * .88) }
       c.textAlign = 'center'; c.textBaseline = 'middle'
       for (const [t, z, k, y] of s.lines) { c.font = `bold ${z}px "Nirmala UI", Mangal, "Segoe UI", sans-serif`; c.fillStyle = k; c.fillText(t, s.w / 2, y, s.w * .92) }
@@ -220,16 +223,16 @@ try {
       import * as T from 'three';import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js'
       const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(1500,820);r.toneMapping=T.ACESFilmicToneMapping;document.body.replaceChildren(r.domElement)
       const env=new T.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture
-      window.show=async(list,atlas,paint,span)=>{const s=new T.Scene();s.background=new T.Color(0x8fa3a8);s.environment=env;s.environmentIntensity=.6;const sun=new T.DirectionalLight(0xffffff,2.6);sun.position.set(4,7,6);s.add(sun);const g0=new T.Mesh(new T.PlaneGeometry(60,60).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x55595a}));g0.position.y=-.002;s.add(g0)
+      window.show=async(list,atlas,paint,span,close)=>{const s=new T.Scene();s.background=new T.Color(0x8fa3a8);s.environment=env;s.environmentIntensity=.6;const sun=new T.DirectionalLight(0xffffff,2.6);sun.position.set(4,7,6);s.add(sun);const g0=new T.Mesh(new T.PlaneGeometry(60,60).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x55595a}));g0.position.y=-.002;s.add(g0)
        const img=new Image();img.src='data:image/png;base64,'+atlas;await img.decode();const map=new T.Texture(img);map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true
        for(const q of list){const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(Float32Array.from(q.p),3));g.setAttribute('normal',new T.BufferAttribute(Float32Array.from(q.n),3));g.setAttribute('color',new T.BufferAttribute(Float32Array.from(q.c),3));if(q.uv)g.setAttribute('uv',new T.BufferAttribute(Float32Array.from(q.uv),2));g.setIndex(q.i)
         const rough=q.s.reduce((a,b,i)=>i%2?a+b:a,0)/(q.s.length/2),m=q.kind==='picture'?new T.MeshStandardMaterial({map,roughness:.5}):new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,color:q.kind==='paint'?new T.Color(...paint):0xffffff,roughness:q.kind==='paint'?.3:q.kind==='glass'?.08:rough,transparent:q.kind==='glass',opacity:q.kind==='glass'?.55:1})
         const o=new T.Mesh(g,m);o.position.set(...(q.at||[0,0,0]));s.add(o)}
-       const c=new T.PerspectiveCamera(30,1500/820,.05,200);c.position.set(span*2.2,span*1.1,span*3);c.lookAt(0,span*.5,0);r.setViewport(0,0,1500,820);r.setScissorTest(true);r.setScissor(0,0,750,820);r.setViewport(0,0,750,820);c.aspect=750/820;c.updateProjectionMatrix();r.render(s,c)
-       c.position.set(-span*2.4,span*.9,-span*2.8);c.lookAt(0,span*.5,0);r.setScissor(750,0,750,820);r.setViewport(750,0,750,820);r.render(s,c)}`, resolveDir: root}, bundle: true, write: false, format: 'iife'})).outputFiles[0].text
+       const c=new T.PerspectiveCamera(30,1500/820,.05,200);close?(c.position.set(2.6,1.9,span+3.4),c.lookAt(.1,1.7,span-1)):(c.position.set(span*2.2,span*1.1,span*3),c.lookAt(0,span*.5,0));r.setViewport(0,0,1500,820);r.setScissorTest(true);r.setScissor(0,0,750,820);r.setViewport(0,0,750,820);c.aspect=750/820;c.updateProjectionMatrix();r.render(s,c)
+       close?(c.position.set(2.2,2.2,-span-3.6),c.lookAt(.1,1.75,-span+1)):(c.position.set(-span*2.4,span*.9,-span*2.8),c.lookAt(0,span*.5,0));r.setScissor(750,0,750,820);r.setViewport(750,0,750,820);r.render(s,c)}`, resolveDir: root}, bundle: true, write: false, format: 'iife'})).outputFiles[0].text
     await page.addScriptTag({content: js})
     const flat = (l, at) => l.map(q => ({kind: q.kind, p: [...q.p], n: [...q.n], c: [...q.c], s: [...q.s], i: [...q.i], uv: q.uv && [...q.uv], at}))
-    for (const v of vehicles) for (const far of [false, true]) { await page.evaluate(a => window.show(...a), [far ? flat(v.far) : [...flat(v.near), ...v.wheels.flatMap(w => flat(w[0] >= 0 ? v.wheelL : v.wheelR, w.slice(0, 3)))], atlas, v.paint[0], Math.max(1.35, v.half[1] * 1.15)]); await page.screenshot({path: path.join(dir, v.name + (far ? '-far' : '') + '.jpg'), type: 'jpeg', quality: 85}) }
+    for (const v of vehicles) for (const [far, close, tag] of [[false, false, ''], [true, false, '-far'], [false, true, '-close']]) { await page.evaluate(a => window.show(...a), [far ? flat(v.far) : [...flat(v.near), ...v.wheels.flatMap(w => flat(w[0] >= 0 ? v.wheelL : v.wheelR, w.slice(0, 3)))], atlas, v.paint[0], close ? v.half[1] : Math.max(1.35, v.half[1] * 1.15), close]); await page.screenshot({path: path.join(dir, v.name + tag + '.jpg'), type: 'jpeg', quality: 85}) }
     for (const [k, p] of Object.entries(props)) { const l = p.near; let span = .3; for (const q of l) for (const v of q.p) span = Math.max(span, Math.abs(v)); await page.evaluate(a => window.show(...a), [flat(l), atlas, [1, 1, 1], span * 1.05]); await page.screenshot({path: path.join(dir, k + '.jpg'), type: 'jpeg', quality: 85}) }
     report()
   } else {

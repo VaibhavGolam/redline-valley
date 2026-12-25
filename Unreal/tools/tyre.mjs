@@ -1,5 +1,6 @@
 // Real tyres in place of the web game's plain drum: a sculpted tread with rain grooves, shoulder blocks,
 // a bulging sidewall with rim guard and raised lettering. One section per wheel, in the web game's axes (x = axle).
+import {ROUGH, SPORT} from './kits/newcars.mjs'
 const {sin, cos, PI, abs, hypot, sign, max, min} = Math
 
 // across: rain grooves (centre, half width). n: blocks around. cut: how much of a block is gap, for the centre, middle and
@@ -9,7 +10,7 @@ const KINDS = {
   sport: {n: 40, across: [[.021, .0048], [.062, .0055]], cut: [0, .085, .12], lean: [0, 13, 5], deep: .0065, half: [0, 0, .5], letters: 16},
   rough: {n: 32, across: [[.027, .0055], [.068, .006]], cut: [.2, .24, .33], lean: [5, 9, 2], deep: .0125, half: [0, .5, .25], letters: 13}
 }
-const kindOf = style => ['suv', 'gadh', 'bhaar'].includes(style) ? 'rough' : ['skynix', 'vayu', 'toofan', 'kaze', 'rudra', 'bijli'].includes(style) ? 'sport' : 'road'
+const kindOf = style => ['suv', 'gadh', 'bhaar', ...ROUGH].includes(style) ? 'rough' : ['skynix', 'vayu', 'toofan', 'kaze', 'rudra', 'bijli', ...SPORT].includes(style) ? 'sport' : 'road'
 
 // Strokes on a 4 x 6 grid.
 const FONT = {

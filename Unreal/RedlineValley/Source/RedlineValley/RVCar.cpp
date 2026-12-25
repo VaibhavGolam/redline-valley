@@ -254,6 +254,7 @@ void ARVCar::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("car="), Wanted); // testing: -car=vayu
 	LoadCar(FRVFleet::Get().Find(Wanted));
 	P = RVDrive::Start(TitleS(), CarIndex, Tune);
+	Wound();
 	SnapCamera();
 	DressDriver();
 	BuildRainParts();
@@ -390,12 +391,14 @@ void ARVCar::Finish()
 	if(!Racing()) Stage.Complete();
 	if (StartS <= 0 && !bAuto && !bSlide)
 	{
-		int32 Prize = 500;
 		const double Old = BestHere();
-		if (Old <= 0 || P.Time < Old) { if (Old > 0) Prize += 200; Profile.SetBest(FRVTrack::Get().Key(), P.Time); }
-		Earn(Prize);
+		const bool bBest = Old <= 0 || P.Time < Old;
+		if (bBest) Profile.SetBest(FRVTrack::Get().Key(), P.Time);
+		PayFinish(bBest && Old > 0);
 		Profile.Save();
 	}
+	else if (bTestPay) PayFinish(false);
+	BookDrive();
 }
 
 bool RVDumpPeople(AActor* Owner); // RVPeopleDump.cpp
@@ -450,9 +453,14 @@ void ARVCar::ReadTestFlags()
 	const bool bSound = FParse::Value(Cmd, TEXT("rvsound="), File);
 	if (bSound) { const double T0 = FPlatformTime::Seconds(); FRVSynth::Test(File); UE_LOG(LogTemp, Display, TEXT("Redline: 24 s of engine sound made in %.0f ms"), (FPlatformTime::Seconds() - T0) * 1000); }
 	if (FParse::Param(Cmd, TEXT("rvlever"))) { LeverTest(); UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false); return; }
-	const bool bShop = FParse::Param(Cmd, TEXT("rvshop"));
-	if (bShop) RV::TestShop();
-	if (bSound || bShop) { UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false); return; }
+	if (FParse::Value(Cmd, TEXT("rv011test="), File))
+	{
+		FFileHelper::SaveStringToFile(RVCareer::Check(File), *File);
+		UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false);
+		return;
+	}
+	bTestPay = FParse::Param(Cmd, TEXT("rvpay"));
+	if (bSound) { UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false); return; }
 	float Number = 0;
 	if (FParse::Value(Cmd, TEXT("at="), Number)) StartS = Number;
 	bAuto = FParse::Param(Cmd, TEXT("auto"));
@@ -562,7 +570,7 @@ bool ARVCar::RunTour(float DeltaSeconds)
 			W[i].Mid(6).ParseIntoArray(V, TEXT(","));
 			W.RemoveAt(i--);
 			FRVBuild B;
-			for (const FString& Q : V) { FString Row, Value; if (Q.Split(TEXT(":"), &Row, &Value)) B.Part[FMath::Clamp(FCString::Atoi(*Row), 0, RVPart::Plate - 1)] = FCString::Atoi(*Value); }
+			for (const FString& Q : V) { FString Row, Value; if (Q.Split(TEXT(":"), &Row, &Value)) { const int32 R = FCString::Atoi(*Row); if (R >= RVPart::Swap) { FString Head, Layer; const int32 K = Row.Split(TEXT("."), &Head, &Layer) ? FCString::Atoi(*Layer) : 0; if (R == RVPart::Words) B.Vinyl[FMath::Clamp(K, 0, 5)].Words = CleanPlate(Value); else RVRow::Set(B, R, FCString::Atoi(*Value), K); } else if (R == RVPart::Livery) B.Livery = FCString::Atoi(*Value); else B.Part[FMath::Clamp(R, 0, RVPart::Plate - 1)] = FCString::Atoi(*Value); } }
 			DressCar(B);
 		}
 	}
@@ -604,8 +612,19 @@ bool ARVCar::RunTour(float DeltaSeconds)
 			FString Row, Value;
 			if (!W[i].Split(TEXT("="), &Row, &Value)) continue;
 			const int32 R = FCString::Atoi(*Row);
-			if (R == RVPart::Gift) { for (const FRVGift& Q : RVGift::List()) Profile.Beaten.Add(Q.Key, 1); Draft.Gift = FCString::Atoi(*Value); GarageTab = 1; GarageRow = 3; continue; }
-			if (R == RVPart::Plate) Draft.Plate = CleanPlate(Value); else if (R >= 0 && R < RVPart::Plate) Draft.Part[R] = FCString::Atoi(*Value);
+			if (R == RVPart::Gift) { for (const FRVGift& Q : RVGift::List()) Profile.Beaten.Add(Q.Key, 1); Draft.Gift = FCString::Atoi(*Value); GarageTab = FRVFleet::Get().Tabs.IndexOfByPredicate([](const FRVTab& T) { return T.Rows.Contains(int32(RVPart::Motor)); }); GarageRow = TabRows().Find(R); continue; }
+					// Set-up rows by number; a vinyl row may say its layer: "42.1=6" is the shape of the second layer.
+					if (R >= RVPart::Swap)
+					{
+						FString Head, Layer;
+						if (Row.Split(TEXT("."), &Head, &Layer)) VinylLayer = FMath::Clamp(FCString::Atoi(*Layer), 0, RVVinyl::Layers - 1);
+						if (R == RVPart::Words) Draft.Vinyl[VinylLayer].Words = CleanPlate(Value.Replace(TEXT("_"), TEXT(" "))); else RVRow::Set(Draft, R, FCString::Atoi(*Value), VinylLayer);
+						GarageTab = FRVFleet::Get().Tabs.IndexOfByPredicate([&](const FRVTab& T) { return T.Rows.Contains(R); });
+						GarageRow = FMath::Max(0, TabRows().Find(R));
+						continue;
+					}
+				if (R == RVPart::Livery) { Draft.Livery = FCString::Atoi(*Value); GarageTab = 0; GarageRow = 1; continue; }
+				if (R == RVPart::Plate) Draft.Plate = CleanPlate(Value); else if (R >= 0 && R < RVPart::Plate) Draft.Part[R] = FCString::Atoi(*Value);
 			for (int32 t = 0; t < FRVFleet::Get().Tabs.Num(); ++t) { const int32 At = FRVFleet::Get().Tabs[t].Rows.Find(R); if (At >= 0) { GarageTab = t; GarageRow = At; } }
 		}
 		DressCar(Draft);
@@ -631,6 +650,12 @@ bool ARVCar::RunTour(float DeltaSeconds)
 		if (W[2].StartsWith(TEXT("intro"))) { FString A, B; W[2].Mid(5).Split(TEXT(":"), &A, &B); StartLegend(FCString::Atoi(*A), true); IntroAt = Now() - FCString::Atod(*B) + FCString::Atod(*W[4]); GoAt = IntroAt + RVIntro::Long + 3.6; }
 		if (W[2].StartsWith(TEXT("taunt"))) { StartLegend(FCString::Atoi(*W[2].Mid(5))); GoAt = Now() - .5; TauntNext = 0; Taunt(RVTaunt::YouPass); }
 		if (W[2].StartsWith(TEXT("won"))) { StartLegend(FCString::Atoi(*W[2].Mid(3))); GoAt = Now() - 420; MyTime = 401.37; FriendTime = 405.9; Finish(); WonGift = Foe + 1; bClimbed = true; Profile.Rank = Foe + 1; }
+		if (W[2] == TEXT("home")) { ToTitle(); MenuIndex = 8; }
+		// "career3:2" is the third row of the workshop.
+		if (W[2].StartsWith(TEXT("career"))) { FString A, B; if (!W[2].Mid(6).Split(TEXT(":"), &A, &B)) A = W[2].Mid(6); ToTitle(); OpenCareer(FCString::Atoi(*A)); MenuIndex = FCString::Atoi(*B); }
+		if (W[2] == TEXT("payslip")) { P.Time = 702.4; P.Damage = .22; P.Dents[1] = .6; P.S = FRVTrack::Get().Length(); Earn(2750, TEXT("Clean kilometres")); Earn(3120, TEXT("Drifts")); Gain(170); Finish(); }
+		// "press=2" chooses the marked row twice, as Enter would.
+		for (int32 i = 5; i < W.Num(); ++i) if (W[i].StartsWith(TEXT("press="))) { for (int32 k = FCString::Atoi(*W[i].Mid(6)); k > 0; --k) ChooseMenu(); W.RemoveAt(i--); }
 		if (W[2].StartsWith(TEXT("roads"))) { ToTitle(); OpenRoads(); MenuIndex = FCString::Atoi(*W[2].Mid(5)); }
 	}
 	// "pool7" looks at the nearest waterfall from 7 m away.
@@ -745,7 +770,10 @@ void ARVCar::Message(const FString& Text)
 void ARVCar::StartDrive()
 {
 	const bool bManual = bWantManual;
+	BookDrive();
 	P = RVDrive::Start(StartS, CarIndex, Tune);
+	Wound();
+	OpenBooks();
 	P.Compound=Option(RVOpt::Compound);
 	if(GhostCar){GhostCar->Destroy();GhostCar=nullptr;}
 	Stage.Begin((Foe>=0 || Link.IsUp())?FString():Profile.SavePath(),P,!bAuto && !bSlide && !Tour.Num() && Foe<0 && !Link.IsUp() && StartS<=0);
@@ -753,7 +781,6 @@ void ARVCar::StartDrive()
 	++Drives;
 	PlaceHazards(1 + Drives % 2);
 	Score = FRVScore();
-	CoinsBefore = Profile.Coins;
 	P.bManual = bManual;
 	SnapCamera();
 	Hands.Reset();
@@ -775,13 +802,16 @@ void ARVCar::PlaceHazards(int32 Set, bool bOrder)
 
 void ARVCar::ToTitle()
 {
+	BookDrive();
 	LeaveLegend();
 	GoAt = 0;
 	HideOthers();
+	if (bDeal || (FRVProfile::bShop && Spec().Id != Profile.Current && Tour.Num() == 0)) { bDeal = false; LoadCar(FRVFleet::Get().Find(Profile.Current)); }
 	Screen = ERVScreen::Title;
 	bInside = false;
 	MenuIndex = 0;
 	P = RVDrive::Start(TitleS(), CarIndex, Tune);
+	Wound();
 	++Drives;
 	SnapCamera();
 }
@@ -842,6 +872,7 @@ void ARVCar::Tick(float DeltaSeconds)
 	UpdateLink(DeltaSeconds);
 	UpdateLegend(DeltaSeconds);
 	ShowLegend(DeltaSeconds);
+	ShowDeal();
 	HoldFrameRate(DeltaSeconds);
 
 	// Against a friend the road does not stop for a menu: the car rolls on by itself, braking.
@@ -915,7 +946,6 @@ void ARVCar::Tick(float DeltaSeconds)
 		if (Racing() && MyTime <= 0) P.Time = Now() - GoAt;
 		const bool bHit = P.Impacts != SeenImpacts;
 		if (Screen == ERVScreen::Driving) UpdateScore(Dt, bHit && P.ImpactForce > .12);
-		Earned = Profile.Coins - CoinsBefore;
 		if (bHit)
 		{
 			SeenImpacts = P.Impacts;
@@ -1101,7 +1131,7 @@ void ARVCar::UpdateVisuals(float Dt)
 	{
 		const bool bFront = Model.Wheels[i].Position.X > 0;
 		const double SpinDeg = i < 4 ? FMath::Fmod(FMath::RadiansToDegrees(bFront ? P.Spin : P.RearSpin), 360.0) : 0;
-		Wheels[i]->SetRelativeRotation(FQuat(FVector::UpVector, FMath::DegreesToRadians(bFront ? Turn : 0)) * FQuat(FVector::RightVector, FMath::DegreesToRadians(SpinDeg)));
+		Wheels[i]->SetRelativeRotation(Tune.Stand(bFront, Model.Wheels[i].bLeft, FMath::DegreesToRadians(bFront ? Turn : 0)) * FQuat(FVector::RightVector, FMath::DegreesToRadians(SpinDeg)));
 		Wheels[i]->SetVisibility(!bCockpit && !bSeats);
 		if (bGarage) PoseWheel(i);
 	}
@@ -1412,13 +1442,13 @@ void ARVCar::LinkTests()
 		B->Line.Send(Tn, M);
 	}
 	// The reply code, passed through a file: the friend's game knocks nowhere until the host has it.
-	static FString Slip;
-	if (Slip.IsEmpty() && !FParse::Value(FCommandLine::Get(), TEXT("linkreply="), Slip)) Slip = TEXT("-");
-	if (Slip != TEXT("-") && (!Link.IsUp() || Link.IsHost()))
+	static FString ReplyTo;
+	if (ReplyTo.IsEmpty() && !FParse::Value(FCommandLine::Get(), TEXT("linkreply="), ReplyTo)) ReplyTo = TEXT("-");
+	if (ReplyTo != TEXT("-") && (!Link.IsUp() || Link.IsHost()))
 	{
 		FString Text;
-		if (Link.Mode() == FRVLink::EMode::Join) { static bool bDone = false; if (!bDone) Link.Deafen(); bDone = true; FFileHelper::SaveStringToFile(Link.Code(), *Slip); }
-		else if (Link.IsHost() && FFileHelper::LoadFileToString(Text, *Slip)) { UE_LOG(LogTemp, Display, TEXT("Redline: reply taken %d"), Link.AddReply(Text)); Slip = TEXT("-"); }
+		if (Link.Mode() == FRVLink::EMode::Join) { static bool bDone = false; if (!bDone) Link.Deafen(); bDone = true; FFileHelper::SaveStringToFile(Link.Code(), *ReplyTo); }
+		else if (Link.IsHost() && FFileHelper::LoadFileToString(Text, *ReplyTo)) { UE_LOG(LogTemp, Display, TEXT("Redline: reply taken %d"), Link.AddReply(Text)); ReplyTo = TEXT("-"); }
 	}
 	// Pictures along the way: "-linkshots=folder", then the game closes itself.
 	static FString Folder;

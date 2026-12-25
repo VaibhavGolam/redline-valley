@@ -37,6 +37,7 @@ public:
 	static constexpr int32 Most = 6;       // players, the host among them
 	~FRVLink() { Close(); }
 
+	static FString Check(); // sends cards through the wire format; empty when all is well
 	bool Host();
 	bool Join(const FString& Code);  // false when the code makes no sense
 	bool Nearby();                   // look on this network

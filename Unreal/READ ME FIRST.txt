@@ -1,4 +1,4 @@
-﻿REDLINE VALLEY 0.10.0 - Racing and Driving Overhaul
+REDLINE VALLEY 0.12.0 - Vehicle Expansion
 
 TO START
 1. Unzip the whole folder first. Do not run the game from inside the zip.
@@ -7,6 +7,43 @@ TO START
    It may install a Microsoft Visual C++ file the first time: allow it.
 3. You need Windows 10 or 11, 64-bit, and a graphics card with DirectX 12 (made for a laptop RTX 3050 or better).
    If it is slow: Settings > Video > Graphics > Medium or Low.
+
+NEW IN 0.12: TEN NEW CARS AND YOUR OWN SET-UP
+25 cars. New: Konkan RS, Raigad 4x4, Vortex RX, Shogun R4, Thunder V8, Coastal GT, Sahyadri Classic,
+Zenith S, Malvan Mini and Phantom GT.
+Each car now drives by its own wheels. Front: Hatchback, Chimni, Konkan RS, Malvan Mini. All four: the
+4x4s, Vayu, Bijli and Shogun R4. Rear: the rest. Front-wheel drive is tidy but runs wide on full power
+and hardly drifts; all-wheel drive launches best.
+Garage has three new sections and two new rows:
+  Power > Engine swap     six engines from other cars, with their own sound (not in the electric Bijli)
+  Power > Driven wheels   front, rear or all four
+  Gears                   every gear and the final drive. The graph shows the old gears in grey, yours in gold
+  Setup                   differential, camber and toe. The text under the list says what each one does
+  Vinyl                   your own design: six layers, 18 shapes and your own words, on the sides or the top
+Friends see your design, engine and set-up. They need version 0.12 too.
+F puts the whole car back to factory. In Career each of these is paid for once; adjusting it is free.
+Cockpit: the steering wheel turns 270 degrees at most, and the hands move more calmly.
+On the road: the red ST bus is new, with its black window band, roof carrier, ladder and passengers.
+
+NEW IN 0.11: CAREER AND SANDBOX
+Main menu > Mode switches between the two. Each has its own cars, parts and records.
+Sandbox is the game as it was: every car and part is free. Your old save opens here, unchanged.
+Career starts with a Sedan and Rs 25,000. Driving pays for the rest:
+  Finish a ghat 5,000   Clean kilometre 250   Beat your own best time 2,500   Win against friends 8,000
+  Beat a Legend 15,000 to 50,000 (a rematch pays about a third)   Challenge of the day 5,000
+  Drifts pay by score, up to 5,000 each. Practice from part of the way up pays no finish prize.
+Main menu > Career has:
+  Today      the challenge of the day, your contract and the state of your car
+  New cars   the dealer
+  Used cars  five a day, cheaper, with wear and sometimes with parts
+  Workshop   body repair, engine service, a bigger garage, selling a car
+  Sponsors   one contract at a time; a bonus for signing, more when it is done
+  Special    rare parts and liveries
+In Career, damage and wear stay on the car until you repair it. A damaged car can always be driven.
+Races against friends start with sound cars and leave no damage.
+Bigger garages hold more cars, fit stage 2 and 3 parts and make repairs cheaper.
+Reputation raises your driver level (30 levels), which brings bonuses, sponsors and liveries.
+Garage > Paint > Livery puts a design over any colour: ten in all, free in Sandbox.
 
 NEW IN 0.10
 Settings > Race controls tyres, ABS, traction control, stability control, practice and your ghost.
@@ -54,7 +91,7 @@ Z / X radio station, B next song
 
 NEW IN 0.9.0
 Ghat Legends: a short scene before each race (Enter skips it), rivals who talk to you on the way up,
-  and a special part from each one you beat. Fit it in the Garage: Power > Won part.
+  and a special part from each one you beat. Fit it in the Garage: Power > Special part.
 Race friends: up to six players.
 Road hazards: landslides, fallen trees, streams over the road, potholes and cows in your lane.
   A sign at the top of the screen warns you. Settings > Game > Road hazards turns them off.

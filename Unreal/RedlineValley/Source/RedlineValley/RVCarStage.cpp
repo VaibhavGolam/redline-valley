@@ -19,6 +19,7 @@ void ARVCar::StartSolo()
 
 void ARVCar::EndPlay(const EEndPlayReason::Type Reason)
 {
+	BookDrive();
 	USB.Close();
 	if(GhostCar) GhostCar->Destroy();
 	Super::EndPlay(Reason);

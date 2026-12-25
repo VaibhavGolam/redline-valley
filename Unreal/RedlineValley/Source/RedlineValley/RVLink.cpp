@@ -9,7 +9,7 @@
 namespace
 {
 	constexpr uint16 Magic = 0x5652; // "RV"
-	constexpr uint8 Version = 3;
+	constexpr uint8 Version = 5;
 	constexpr uint16 FirstPort = 7787;
 	constexpr uint8 Nobody = 255;
 	constexpr double Patience = 10; // seconds of silence before somebody counts as gone
@@ -49,9 +49,18 @@ namespace
 		C.Car = F.Car(F.Find(C.Car)).Id;
 		for (int32 i = 0; i < RVPart::Plate; ++i) { const int32 V = R.Get<uint8>(), Top = F.Options.IsValidIndex(i) ? F.Options[i].Num() : 0; C.Build.Part[i] = V < Top ? V : 0; }
 		{ const int32 V = R.Get<uint8>(); C.Build.Gift = V <= RVGift::List().Num() ? V : 0; }
+		{ const int32 V = R.Get<uint8>(); C.Build.Livery = V <= RVLivery::List().Num() ? V : 0; }
+		// Set keeps every number inside its row's limits.
+		for (int32 Row = RVPart::Swap; Row < RVPart::Layer; ++Row) RVRow::Set(C.Build, Row, R.Get<int8>());
+		const int32 Layers = FMath::Min<int32>(R.Get<uint8>(), RVVinyl::Layers);
+		for (int32 k = 0; k < Layers; ++k)
+		{
+			for (int32 Row = RVPart::Shape; Row <= RVPart::Ink; ++Row) RVRow::Set(C.Build, Row, R.Get<int8>(), k);
+			C.Build.Vinyl[k].Words = RV::CleanPlate(R.Words(12));
+		}
 		for (int32 i = 0; i < RVLook::Num; ++i) { const FRVLookRow& L = RVLook::List()[i]; const int32 V = R.Get<uint8>(); C.Look.Add(L.Key, V < L.Names.Num() ? V : L.Default); }
 		if (R.bBad) return false;
-		Sum = FCrc::MemCrc32(Dress, RVPart::Plate + 1 + RVLook::Num, GetTypeHash(C.Car + C.Build.Plate));
+		Sum = FCrc::MemCrc32(Dress, int32(R.P - Dress), GetTypeHash(C.Car + C.Build.Plate));
 		return true;
 	}
 	void WriteMoment(FWriter& W, const FRVMoment& M)
@@ -248,9 +257,53 @@ TArray<uint8> FRVLink::Greeting(int32 Who, int32 You, const FRVCard& Card) const
 	W.Put(uint8(Card.Road));
 	W.Words(Card.Name); W.Words(Card.Car); W.Words(Card.Build.Plate);
 	for (const int32 V : Card.Build.Part) W.Put(uint8(V));
-	W.Put(uint8(Card.Build.Gift));
+	W.Put(uint8(Card.Build.Gift)); W.Put(uint8(Card.Build.Livery));
+	for (const int32 V : Card.Build.More) W.Put(int8(V));
+	const int32 Layers = Card.Build.Vinyls() ? RVVinyl::Layers : 0;
+	W.Put(uint8(Layers));
+	for (int32 k = 0; k < Layers; ++k)
+	{
+		for (int32 Row = RVPart::Shape; Row <= RVPart::Ink; ++Row) W.Put(int8(RVRow::Get(Card.Build, Row, k)));
+		W.Words(Card.Build.Vinyl[k].Words);
+	}
 	for (int32 i = 0; i < RVLook::Num; ++i) W.Put(uint8(RVLook::Value(Card.Look, i)));
 	return W.B;
+}
+
+FString FRVLink::Check()
+{
+	FRandomStream R(77);
+	const FRVFleet& F = FRVFleet::Get();
+	FRVLink L;
+	for (int32 n = 0; n < 300; ++n)
+	{
+		FRVCard C;
+		C.Name = TEXT("Asha"); C.Car = F.Cars[R.RandHelper(F.Cars.Num())].Id; C.Build.Plate = TEXT("MH 07 RV"); C.Road = R.RandHelper(16);
+		for (int32 i = 0; i < RVPart::Plate; ++i) C.Build.Part[i] = R.RandHelper(FMath::Max(1, F.Options[i].Num()));
+		C.Build.Gift = R.RandHelper(17); C.Build.Livery = R.RandHelper(11);
+		for (int32 Row = RVPart::Swap; Row < RVPart::Layer; ++Row) RVRow::Set(C.Build, Row, R.RandRange(RVRow::Of(Row).Lo, RVRow::Of(Row).Hi));
+		if (n % 3) for (int32 k = 0; k < RVVinyl::Layers; ++k)
+		{
+			for (int32 Row = RVPart::Shape; Row <= RVPart::Ink; ++Row) RVRow::Set(C.Build, Row, R.RandRange(RVRow::Of(Row).Lo, RVRow::Of(Row).Hi), k);
+			if (C.Build.Vinyl[k].Shape == 0) C.Build.Vinyl[k] = FRVVinyl(); else C.Build.Vinyl[k].Words = TEXT("GHAT KING 21");
+		}
+		const TArray<uint8> B = L.Greeting(0, 1, C);
+		constexpr int32 Head = 11; // the fixed start of a greeting: mark, version, kind, two keys, who, you, here
+		if (B.Num() > 1200) return FString::Printf(TEXT("%d bytes is too long"), B.Num());
+		FRVCard Got; uint32 Sum = 0, Again = 0;
+		FReader Q{B.GetData() + Head, B.Num() - Head};
+		if (!ReadCard(Q, Got, Sum) || Q.Left != 0) return TEXT("not read to the end");
+		if (!(Got.Build == C.Build) || Got.Car != C.Car || Got.Name != C.Name || Got.Road != C.Road) return FString::Printf(TEXT("card %d came out different"), n);
+		// Cut short anywhere, it is refused. With noise in it, what comes out is still within the limits.
+		FRVCard Cut; FReader Short{B.GetData() + Head, R.RandHelper(B.Num() - Head)};
+		if (ReadCard(Short, Cut, Again)) return TEXT("half a card was taken");
+		TArray<uint8> Bad = B;
+		for (int32 i = 0; i < 12; ++i) Bad[Head + R.RandHelper(Bad.Num() - Head)] = uint8(R.RandHelper(256));
+		FRVCard Odd; FReader Noise{Bad.GetData() + Head, Bad.Num() - Head};
+		ReadCard(Noise, Odd, Again);
+		for (int32 Row = RVPart::Swap; Row <= RVPart::Ink; ++Row) if (Row != RVPart::Layer) for (int32 k = 0; k < RVVinyl::Layers; ++k) { const int32 V = RVRow::Get(Odd.Build, Row, k); if (V < RVRow::Of(Row).Lo || V > RVRow::Of(Row).Hi) return TEXT("a number beyond its limits"); }
+	}
+	return FString();
 }
 
 void FRVLink::Tick(double Now, const FRVCard& Mine, bool bOpen)

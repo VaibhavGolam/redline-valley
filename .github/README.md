@@ -25,7 +25,9 @@ Windows may say it does not know the program, because the game is not signed: ch
 ## What's in it
 
 - Eight real ghats, uphill and downhill: Amboli, Kumbharli, Varandha, Karul, Bhuibawada, Gaganbawada, Tamhini and Amba
-- 15 cars, each with its own garage parts
+- 25 cars with front-, rear- or all-wheel drive, each with its own garage parts
+- Engine swaps, gear ratios, differential and wheel alignment, and a vinyl editor for your own designs
+- Career mode with money, a dealer, repairs, sponsors and a daily challenge, or Sandbox with everything free
 - Ghat Legends: twelve rivals to beat, each with a special part to win
 - Races with friends, two to six players, over the internet or on the same Wi-Fi
 - Practice, ghost of your best drive, sector times, drift zones, speed traps and replays

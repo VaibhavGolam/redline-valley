@@ -36,6 +36,7 @@ __pycache__/
 /Unreal/RedlineValley/Content/Data/Cars/people.rvc
 /Unreal/tools/driver/*.npz
 /Unreal/tools/driver/*.fbx
+/Unreal/Intermediate-people/
 
 # Blender's automatic backups, and the unreleased story outline
 *.blend1

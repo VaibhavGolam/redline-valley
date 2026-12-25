@@ -168,6 +168,7 @@ TArray<FString> ARVCar::TabNames() const
 	if (Screen == ERVScreen::Settings) Names = RVSettings::Tabs();
 	if (Screen == ERVScreen::Garage) for (const auto& T : FRVFleet::Get().Tabs) Names.Add(T.Name);
 	if (Screen == ERVScreen::Wardrobe) Names = RVLook::Tabs();
+	if (Screen == ERVScreen::Career) Names = CareerTabs();
 	return Names;
 }
 
@@ -185,14 +186,15 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 	switch (Screen)
 	{
 	case ERVScreen::Title:
-		if (Profile.Owns(C)) Add(ERVRow::Start, Option(RVOpt::PracticeKm) ? TEXT("Practice") : TEXT("Start drive"), TEXT("i-drive"), TEXT("Race the clock or select a practice start in Settings / Race."));
-		else Add(ERVRow::Start, TEXT("Buy car"), TEXT("i-drive")).Value = Money(C.Price);
+		Add(ERVRow::Start, Option(RVOpt::PracticeKm) ? TEXT("Practice") : TEXT("Start drive"), TEXT("i-drive"), TEXT("Race the clock or select a practice start in Settings / Race."));
 		{ FRVMenuRow& R = Add(ERVRow::Road, TEXT("Road"), TEXT("i-road"), TEXT("Eight ghats, up or down.")); R.Value = FRVTrack::Get().Info().Name; R.bPlain = true; }
 		{ FRVMenuRow& R = Add(ERVRow::Board, TEXT("Ghat Legends"), TEXT("i-rival"), TEXT("Twelve rivals, each on their home road. Beat one to take their place and a special part.")); R.Value = Place() == 1 ? FString(TEXT("You lead")) : FString::Printf(TEXT("Place %d"), Place()); R.bPlain = true; }
 		Add(ERVRow::Friends, TEXT("Race friends"), TEXT("i-friends"), TEXT("Two to six players, over the internet or on the same Wi-Fi."));
-		Add(ERVRow::Car, TEXT("Car"), TEXT("i-car"), TEXT("Every car is unlocked. Left and right to change.")).Value = C.Name;
+		Add(ERVRow::Car, TEXT("Car"), TEXT("i-car"), FRVProfile::bShop ? TEXT("Your own cars. Left and right to change; more are under Career.") : TEXT("Every car is unlocked. Left and right to change.")).Value = C.Name;
+		if (FRVProfile::bShop) { FRVMenuRow& R = Add(ERVRow::Career, TEXT("Career"), TEXT("i-rival"), TEXT("The day's challenge, the dealer, used cars, the workshop, sponsors and special parts.")); R.Value = FString::Printf(TEXT("Level %d"), Profile.Level()); R.bPlain = true; }
 		Add(ERVRow::Garage, TEXT("Garage"), TEXT("i-garage"), TEXT("Engine, turbo, gearbox, wheels, brakes, springs, paint and more."));
 		Add(ERVRow::Driver, TEXT("Driver"), TEXT("i-driver"), TEXT("Clothes, racing colours, shoes, hair and face."));
+		Add(ERVRow::Mode, TEXT("Mode"), TEXT("i-time"), FRVProfile::bShop ? TEXT("Career: driving pays, cars and parts cost money. Sandbox keeps its own records and has everything free.") : TEXT("Sandbox: everything is free. In Career you begin with one car and earn the rest. Each keeps its own records.")).Value = FRVProfile::bShop ? TEXT("Career") : TEXT("Sandbox");
 		Add(ERVRow::Settings, TEXT("Settings"), TEXT("i-settings"), TEXT("Video, audio, camera and game."));
 		Add(ERVRow::Quit, TEXT("Quit"), TEXT("i-quit"));
 		break;
@@ -241,6 +243,7 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 		if (Link.Mode() != FRVLink::EMode::Off) Add(ERVRow::Leave, TEXT("Leave"), TEXT("i-quit"));
 		else Add(ERVRow::Back, TEXT("Back"), TEXT("i-quit"));
 		break;
+	case ERVScreen::Career: Rows = CareerRows(); break;
 	case ERVScreen::Legends:
 		for (int32 i = 0; i < RVLegends::List().Num(); ++i)
 		{
@@ -291,11 +294,38 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 		{
 			FRVMenuRow& R = Add(ERVRow::Part, *F.Title(CarIndex, Part));
 			R.Index = Part;
+			if (Part >= RVPart::Swap)
+			{
+				const FRVRowInfo& I = RVRow::Of(Part);
+				const int32 V = RVRow::Get(Draft, Part, VinylLayer);
+				R.Value = RVRow::Text(Draft, Part, VinylLayer, CarIndex);
+				if (Part == RVPart::Words) R.Value = bTyping ? Typed : R.Value.IsEmpty() ? FString(TEXT("Type them")) : R.Value;
+				if (I.bSlide) R.Part = float(V - I.Lo) / (I.Hi - I.Lo);
+				R.bSwatch = Part == RVPart::Ink;
+				if (R.bSwatch) R.Swatch = RVLivery::Colour(RVVinyl::Inks()[V].Hex);
+				R.Help = bTyping ? FString(TEXT("Up to 12 letters, digits, spaces or hyphens. Enter when done.")) : RVRow::Help(Draft, Part, VinylLayer, CarIndex);
+				if (const int32 Key = RVRow::Key(Draft, Part); const int32 Cost = Profile.KeyCost(C.Id, Key))
+				{
+					const int32 Need = RVCareer::NeedsGarage(Key / 100, Key % 100);
+					R.Help = Need > Profile.Career.Garage ? FString::Printf(TEXT("%s. Needs the %s."), *Money(Cost), *FString(RVCareer::Garages()[Need].Name).ToLower())
+						: Money(Cost) + (RVRow::IsVinyl(Part) ? TEXT(" for this layer. ") : I.bSlide ? TEXT(", once for this car. ") : TEXT(". ")) + R.Help;
+				}
+				continue;
+			}
+			if (Part == RVPart::Livery)
+			{
+				const FRVLivery* L = RVLivery::List().IsValidIndex(Draft.Livery - 1) ? &RVLivery::List()[Draft.Livery - 1] : nullptr;
+				R.Value = L ? FString(L->Name) : FString(TEXT("None"));
+				R.Help = FRVProfile::bShop ? TEXT("A design over the paint. The dealer sells some; sponsors, driver levels and the Ghat Legends bring the others.") : TEXT("A design over the paint. It goes with every colour.");
+				R.bSwatch = L != nullptr;
+				if (L) R.Swatch = RVLivery::Colour(L->B);
+				continue;
+			}
 			if (Part == RVPart::Gift)
 			{
 				const FRVGift* G = RVGift::List().IsValidIndex(Draft.Gift - 1) ? &RVGift::List()[Draft.Gift - 1] : nullptr;
 				R.Value = G ? FString(G->Name) : FString(TEXT("None"));
-				R.Help = G ? FString(G->Does) + TEXT(". The wheels take the finish of its last owner.") : FString(TEXT("Parts won from the Ghat Legends. One at a time, on any car."));
+				R.Help = G ? FString(G->Does) + TEXT(". The wheels take the finish of its last owner.") : FString(TEXT("Won from the Ghat Legends or bought at the dealer. One at a time, on any car."));
 				R.bSwatch = G != nullptr;
 				if (G) R.Swatch = FLinearColor(FColor(uint8(G->Colour >> 16), uint8(G->Colour >> 8), uint8(G->Colour)));
 				continue;
@@ -314,6 +344,13 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 				: Part == RVPart::Motor ? FString(TEXT("Engine stages add torque. Hard launches can break rear traction."))
 				: Part == RVPart::Turbo ? FString(TEXT("Boost builds while you hold the accelerator."))
 				: F.Details.IsValidIndex(Part) && !F.Details[Part].IsEmpty() ? F.Details[Part] : F.Tabs[GarageTab].Help;
+			if (const int32 Cost = bTyping || Part == RVPart::Plate ? 0 : Profile.PartCost(C.Id, Part, V))
+			{
+				FRVBuild One;
+				One.Part[Part] = V;
+				const FString Why = Profile.Blocked(One);
+				R.Help = Money(Cost) + TEXT(". ") + (Why.IsEmpty() ? R.Help : Why + TEXT("."));
+			}
 		}
 		break;
 	default: break;
@@ -327,7 +364,7 @@ void ARVCar::PickTab(int32 I)
 	if (Num == 0) return;
 	I = (I + Num) % Num;
 	if (Screen == ERVScreen::Garage) { GarageTab = I; GarageRow = 0; bWholeCar = false; bTyping = false; }
-	else { (Screen == ERVScreen::Settings ? SettingsTab : LookTab) = I; MenuIndex = 0; }
+	else { (Screen == ERVScreen::Settings ? SettingsTab : Screen == ERVScreen::Career ? CareerTab : LookTab) = I; MenuIndex = 0; }
 }
 
 void ARVCar::PickRow(int32 I)
@@ -337,13 +374,47 @@ void ARVCar::PickRow(int32 I)
 	else MenuIndex = I;
 }
 
+// A new value for a set-up or vinyl row.
+void ARVCar::SetPart(int32 Row, int32 V)
+{
+	if (RVRow::Get(Draft, Row, VinylLayer) == V) return;
+	FRVVinyl& L = Draft.Vinyl[FMath::Clamp(VinylLayer, 0, RVVinyl::Layers - 1)];
+	if (Row == RVPart::Shape && V == 0) L = FRVVinyl();
+	else RVRow::Set(Draft, Row, V, VinylLayer);
+	if (Row == RVPart::Shape && V == RVVinyl::WordsShape() && L.Words.IsEmpty()) L.Words = TEXT("KONKAN");
+	FitPart(Row);
+}
+
 void ARVCar::StepPart(int32 Row, int32 Step)
 {
+	if (Row >= RVPart::Swap)
+	{
+		const FRVRowInfo& I = RVRow::Of(Row);
+		const int32 Num = I.Hi - I.Lo + 1;
+		int32 V = RVRow::Get(Draft, Row, VinylLayer);
+		if (Row == RVPart::Words) return;
+		if (Row == RVPart::Layer) { VinylLayer = (VinylLayer + Step + Num) % Num; return; }
+		if (I.bSlide) V = FMath::Clamp(V + Step, I.Lo, I.Hi);
+		else
+		{
+			// The car's own engine and wheels are the factory choice already.
+			do V = (V + Step + Num) % Num; while ((Row == RVPart::Swap && V && Spec().Is(RVSwap::List()[V - 1].Donor)) || (Row == RVPart::Drive && V == Spec().Drive));
+		}
+		SetPart(Row, V);
+		return;
+	}
 	if (Row == RVPart::Gift)
 	{
 		// Only what has been won.
 		const int32 All = RVGift::List().Num() + 1;
 		do Draft.Gift = (Draft.Gift + Step + All) % All; while (Draft.Gift && !Profile.HasGift(Draft.Gift));
+		FitPart(Row);
+		return;
+	}
+	if (Row == RVPart::Livery)
+	{
+		const int32 All = RVLivery::List().Num() + 1;
+		do Draft.Livery = (Draft.Livery + Step + All) % All; while (!Profile.HasLivery(Draft.Livery));
 		FitPart(Row);
 		return;
 	}
@@ -361,9 +432,12 @@ void ARVCar::ChooseMenu(int32 Step)
 	const FRVMenuRow Row = Rows[RowNow()];
 	if (Step && Row.Value.IsEmpty()) return;
 	const int32 Go = Step ? Step : 1;
+	if (Screen == ERVScreen::Career) { ChooseCareer(Row, Step); return; }
 	switch (Row.Id)
 	{
-	case ERVRow::Start: if (Step) break; if (Profile.Owns(Spec())) Through(FRVTrack::Get().Info().Name, [this] { StartSolo(); }); else BuyCar(); break;
+	case ERVRow::Start: if (!Step) Through(FRVTrack::Get().Info().Name, [this] { StartSolo(); }); break;
+	case ERVRow::Career: OpenCareer(); break;
+	case ERVRow::Mode: Through(FRVProfile::bShop ? TEXT("Sandbox") : TEXT("Career"), [this] { SwitchMode(); }); break;
 	case ERVRow::Road: OpenRoads(); break;
 	case ERVRow::Board: if (Screen == ERVScreen::Title) OpenLegends(); else Through(TEXT("Ghat Legends"), [this] { OpenLegends(); }); break;
 	case ERVRow::Legend: if (!Step) RaceLegend(Row.Index); break;
@@ -381,10 +455,10 @@ void ARVCar::ChooseMenu(int32 Step)
 	case ERVRow::Replay: if (!Step) Watch(); break;
 	case ERVRow::Restart: if (Foe >= 0) StartLegend(Foe); else if (!Racing()) StartSolo(); break;
 	case ERVRow::Menu: if (Racing() && Foe < 0) ToTitle(); else Through(TEXT("Redline Valley"), [this] { ToTitle(); }); break;
-	case ERVRow::Quit: Profile.Save(); UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false); break;
+	case ERVRow::Quit: BookDrive(); Profile.Save(); UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false); break;
 	case ERVRow::Part:
-		if (Step || Row.Index != RVPart::Plate) StepPart(Row.Index, Go);
-		else { bTyping = true; Typed = Draft.Plate; }
+		if (!Step && (Row.Index == RVPart::Plate || Row.Index == RVPart::Words)) { bTyping = true; Typed = Row.Index == RVPart::Plate ? Draft.Plate : Draft.Vinyl[VinylLayer].Words; }
+		else if (Step || Row.Part < 0) StepPart(Row.Index, Go);
 		break;
 	case ERVRow::Option:
 	{
@@ -433,6 +507,7 @@ void ARVCar::Back()
 	case ERVScreen::Settings: CloseSettings(); break;
 	case ERVScreen::Garage: Through(FRVTrack::Get().Info().Name, [this] { CloseGarage(false); }); break;
 	case ERVScreen::Wardrobe: Through(FRVTrack::Get().Info().Name, [this] { CloseWardrobe(false); }); break;
+	case ERVScreen::Career: LeaveCareer(); break;
 	case ERVScreen::Lobby: LeaveLobby(); ToTitle(); break;
 	case ERVScreen::Legends: Screen = ERVScreen::Title; MenuIndex = 0; break;
 	case ERVScreen::Roads: Screen = RoadsFrom; MenuIndex = 0; break;
@@ -541,7 +616,7 @@ void ARVCar::HandleKeys(APlayerController* PC)
 		if (Hit(EKeys::C) || Hit(EKeys::Gamepad_FaceButton_Top)) bWholeCar = !bWholeCar;
 		Look();
 		Orbit -= PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX) * 2;
-		if (bSelect && ActiveRow() == RVPart::Plate && Hit(EKeys::Enter)) ChooseMenu();
+		if (bSelect && (ActiveRow() == RVPart::Plate || ActiveRow() == RVPart::Words) && Hit(EKeys::Enter)) ChooseMenu();
 		else if (bSelect) CloseGarage(true);
 		else if (bLeave) CloseGarage(false);
 		return;
@@ -578,7 +653,8 @@ void ARVCar::TypeKeys(APlayerController* PC)
 		if (PC->WasInputKeyJustPressed(EKeys::Enter) || PC->WasInputKeyJustPressed(EKeys::Escape)) { bTyping = false; Profile.Name = Typed.TrimStartAndEnd(); Profile.Save(); }
 		return;
 	}
-	if (Typed != Before) { Draft.Plate = Worn.Plate = CleanPlate(Typed); PlateDraws = 3; }
+	if (Typed != Before && ActiveRow() == RVPart::Words) { Draft.Vinyl[VinylLayer].Words = Worn.Vinyl[VinylLayer].Words = CleanPlate(Typed); PlateDraws = 3; }
+	else if (Typed != Before) { Draft.Plate = Worn.Plate = CleanPlate(Typed); PlateDraws = 3; }
 	if (PC->WasInputKeyJustPressed(EKeys::Enter) || PC->WasInputKeyJustPressed(EKeys::Escape)) bTyping = false;
 }
 
@@ -615,7 +691,12 @@ void ARVCar::MouseKeys(APlayerController* PC)
 			const int32 V = O.Min + FMath::RoundToInt(Part * (UpperLimit(Id) - O.Min) / O.Step) * O.Step;
 			if (V != Option(Id)) SetOption(Id, V);
 		}
-		else { bSliding = false; Profile.Save(); }
+		else if (bDown && Rows.IsValidIndex(SlideRow) && Rows[SlideRow].Id == ERVRow::Part && Rows[SlideRow].Part >= 0)
+		{
+			const FRVRowInfo& I = RVRow::Of(Rows[SlideRow].Index);
+			SetPart(Rows[SlideRow].Index, I.Lo + FMath::RoundToInt32(FMath::Clamp((Now.X - SlideBox.Min.X) / FMath::Max(1.0, SlideBox.Max.X - SlideBox.Min.X), 0.0, 1.0) * (I.Hi - I.Lo)));
+		}
+		else { bSliding = false; if (Screen != ERVScreen::Garage) Profile.Save(); }
 		return;
 	}
 	const FRVHit* Over = nullptr;
@@ -630,6 +711,7 @@ void ARVCar::MouseKeys(APlayerController* PC)
 	const FRVHit At = *Over; // choosing something can change the list
 	if (At.Kind != ERVHit::Tab && At.Kind <= ERVHit::Tab && bMoved && !bFirst && !bTyping) PickRow(At.Index);
 	const int32 Wheel = (PC->WasInputKeyJustPressed(EKeys::MouseScrollUp) ? 1 : 0) - (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown) ? 1 : 0);
+	if (Wheel && Screen == ERVScreen::Career) { const int32 Num = MenuRows().Num(); if (Num) PickRow(FMath::Clamp(MenuIndex - Wheel, 0, Num - 1)); return; }
 	if (Wheel && At.Kind < ERVHit::Tab) { PickRow(At.Index); ChooseMenu(Wheel); return; }
 	if (!bPress) return;
 	if (Screen == ERVScreen::Finished && GetWorld()->GetRealTimeSeconds() - FinishedAt < 1.2) return;
@@ -641,7 +723,7 @@ void ARVCar::MouseKeys(APlayerController* PC)
 	case ERVHit::More: ChooseMenu(1); break;
 	case ERVHit::Slide: bSliding = true; SlideRow = At.Index; SlideBox = At.Area; break;
 	case ERVHit::Tab: PickTab(At.Index); break;
-	case ERVHit::Accept: if (Screen == ERVScreen::Garage) CloseGarage(true); else if (Screen == ERVScreen::Roads || Screen == ERVScreen::Legends) ChooseMenu(); else if (Screen == ERVScreen::Wardrobe) CloseWardrobe(true); break;
+	case ERVHit::Accept: if (Screen == ERVScreen::Garage) CloseGarage(true); else if (Screen == ERVScreen::Roads || Screen == ERVScreen::Legends || Screen == ERVScreen::Career) ChooseMenu(); else if (Screen == ERVScreen::Wardrobe) CloseWardrobe(true); break;
 	case ERVHit::Cancel: Back(); break;
 	case ERVHit::Factory: if (Screen == ERVScreen::Wardrobe) { ShuffleLook(); break; } Draft = FRVBuild(); DressCar(Draft); break;
 	case ERVHit::Whole: bWholeCar = !bWholeCar; break;

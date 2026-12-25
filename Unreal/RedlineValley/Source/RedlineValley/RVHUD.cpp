@@ -184,23 +184,35 @@ float ARVHUD::Tabs(float X, float Y, float Wide)
 	const TArray<FString> Names = Car->TabNames();
 	if (Names.Num() == 0) return Y;
 	const float Each = (Wide + 10.f * (Names.Num() - 1)) / Names.Num();
+	// One size for all, small enough for the longest.
+	float TS = 21;
+	for (const FString& N : Names) TS = FMath::Min(TS, 21.f * (Each - 24) / FMath::Max(1.f, float(Measure(N, EFace::Heavy, 21).X)));
 	for (int32 i = 0; i < Names.Num(); ++i)
 	{
 		const float TX = X + i * (Each - 10);
 		const bool bOn = i == Car->TabNow(), bHover = !bOn && Under(TX, Y, Each, 46);
 		Slab(TX, Y, Each, 46, bOn ? Cream : bHover ? FLinearColor(.09f, .105f, .14f, .92f) : FLinearColor(.018f, .023f, .035f, .9f));
-		Text(Names[i], TX + Each / 2, Y + 9, 21, bOn ? FLinearColor(.012f, .014f, .022f) : Cream, EFace::Heavy, EAlign::Centre);
+		Text(Names[i], TX + Each / 2, Y + 9 + (21 - TS) * .6f, TS, bOn ? FLinearColor(.012f, .014f, .022f) : Cream, EFace::Heavy, EAlign::Centre);
 		Press(TX, Y, Each, 46, ERVHit::Tab, i);
 	}
 	return Y + 62;
 }
 
-float ARVHUD::List(float X, float Y, float Wide, float Tall, bool bBig)
+float ARVHUD::List(float X, float Y, float Wide, float Tall, bool bBig, int32 Most)
 {
 	const TArray<FRVMenuRow> Rows = Car->MenuRows();
 	const int32 On = Car->RowNow();
 	const float Box = Tall - 6, Size = bBig ? 29 : 21, TY = (Box - Size * 1.22f) / 2;
-	for (int32 i = 0; i < Rows.Num(); ++i, Y += Tall)
+	// A long list moves only as far as it must to keep the choice in sight.
+	ListTop = Rows.Num() <= Most ? 0 : FMath::Clamp(ListTop, FMath::Max(0, On - Most + 1), FMath::Min(On, Rows.Num() - Most));
+	const int32 End = FMath::Min(Rows.Num(), ListTop + Most);
+	if (Rows.Num() > Most)
+	{
+		const float Track = Most * Tall - 6;
+		Fill(X + Wide + 8, Y, 4, Track, FLinearColor(.12f, .13f, .16f, .9f));
+		Fill(X + Wide + 8, Y + Track * ListTop / Rows.Num(), 4, Track * Most / Rows.Num(), Gold);
+	}
+	for (int32 i = ListTop; i < End; ++i, Y += Tall)
 	{
 		const FRVMenuRow& R = Rows[i];
 		const bool bOn = i == On;
@@ -224,8 +236,9 @@ float ARVHUD::List(float X, float Y, float Wide, float Tall, bool bBig)
 			Press(SX, Y, Long, Box, ERVHit::Slide, i);
 			continue;
 		}
+		if (R.bPlain && R.bSwatch) Rounded(Right - Measure(R.Value, EFace::Bold, Size).X - 46, Y + Box / 2 - 11, 32, 22, R.Swatch);
 		if (R.bPlain) { Text(R.Value, Right, Y + TY + (bBig ? 3 : 0), bBig ? Size - 6 : Size, Shown, EFace::Bold, EAlign::Right, !bOn); continue; }
-		if (R.Id == ERVRow::Part && R.Index == RVPart::Plate)
+		if (R.Id == ERVRow::Part && (R.Index == RVPart::Plate || R.Index == RVPart::Words))
 		{
 			const bool bBlink = bOn && Car->bTyping && FMath::Fmod(GetWorld()->GetRealTimeSeconds(), 1.0) < .55;
 			Text(R.Value + (bBlink ? TEXT("_") : TEXT("")), Right, Y + TY, Size, Shown, EFace::Bold, EAlign::Right);
@@ -300,6 +313,7 @@ void ARVHUD::DrawHUD()
 	case ERVScreen::Wardrobe: DrawWardrobe(); break;
 	case ERVScreen::Settings: DrawSettings(); break;
 	case ERVScreen::Lobby: DrawLobby(); break;
+	case ERVScreen::Career: DrawCareer(); break;
 	case ERVScreen::Roads: DrawRoads(); break;
 	case ERVScreen::Legends: DrawLegends(); break;
 	case ERVScreen::Paused: DrawSide(FString(FRVTrack::Get().Info().Name) + TEXT("   ") + Fmt(Car->State().Time), TEXT("Paused")); break;
@@ -312,6 +326,7 @@ void ARVHUD::DrawHUD()
 			const int32 At = FMath::Clamp(Car->Placed(), 1, 6), Num = Car->Field.Num() + 1;
 			DrawSide(FString::Printf(TEXT("%s   \u00B7   %d players"), *Fmt(Car->MyTime), Num), At == 1 ? FString(TEXT("You won")) : FString::Printf(TEXT("%d%s place"), At, Ends[At - 1]));
 			DrawResults();
+			DrawSlip(W() - 1200, H() * .27f);
 			break;
 		}
 		if (Car->Racing())
@@ -325,9 +340,11 @@ void ARVHUD::DrawHUD()
 			}
 			else DrawSide(F <= 0 ? FString::Printf(TEXT("%s is still driving   \u00B7   you took %s"), *Car->FriendName(), *Fmt(T)) : FString::Printf(TEXT("By %.2f seconds   \u00B7   %s  against  %s"), Gap, *Fmt(Car->MyTime), *Fmt(F)), bWon ? TEXT("You won") : TEXT("Second"));
 			DrawPrize();
+			DrawSlip(W() - 1200, H() * .27f);
 			break;
 		}
 		DrawSide(Car->Stage.bPractice ? FString(TEXT("Practice complete")) : Best > 0 && FMath::IsNearlyEqual(Best, T, 1e-6) ? FString(TEXT("New best time")) : Best > 0 ? TEXT("Finish   \u00B7   best ") + Fmt(Best) : FString(TEXT("Finish")), Fmt(T));
+		DrawSlip(W() - 550, H() * .27f);
 		break;
 	}
 	default: break;
@@ -427,8 +444,9 @@ void ARVHUD::DrawTitle()
 	const double Best = Car->BestHere();
 	Text(FString(G.Name) + TEXT("  \u00B7  ") + Here.Way(), X + 30, Y, 27, Cream, EFace::Heavy, EAlign::Left, true);
 	Text(FString::Printf(TEXT("%.2f km   \u00B7   %d m to %d m"), G.Km, Here.bDown ? G.High : G.Low, Here.bDown || G.Second ? G.Low : G.High) + (Best > 0 ? TEXT("   \u00B7   best ") + Fmt(Best) : FString()), X + 30, Y + 34, 18, Gold, EFace::Bold, EAlign::Left, true);
-	List(X, Y + 76, Wide, 55, true);
-	Text(TEXT("V0.10   /   RACING & DRIVING"),W()-46,72,16,Dim,EFace::Heavy,EAlign::Right,true);
+	List(X, Y + 72, Wide, Car->MenuRows().Num() > 10 ? 47 : 51, true);
+	Text(FRVProfile::bShop ? TEXT("V0.11   /   CAREER") : TEXT("V0.11   /   SANDBOX"),W()-46,72,16,Dim,EFace::Heavy,EAlign::Right,true);
+	Coins(W() - 40, 104);
 
 	DrawCar(W() - 520, H() - 330);
 	// The light and the weather outside.
@@ -700,7 +718,7 @@ void ARVHUD::Coins(float Right, float Y)
 	const float TW = Measure(S, EFace::Heavy, 27).X;
 	Slab(Right - TW - 60, Y, TW + 60, 48, Ink);
 	Text(S, Right - 30, Y + 8, 27, Gold, EFace::Heavy, EAlign::Right);
-	if (Car->Screen != ERVScreen::Title && Car->Screen != ERVScreen::Garage && Car->Earned > 0) Text(TEXT("+") + RV::Money(Car->Earned) + TEXT(" this drive"), Right - 4, Y + 54, 17, Cream, EFace::Bold, EAlign::Right, true);
+	if ((Car->Screen == ERVScreen::Driving || Car->Screen == ERVScreen::Paused || Car->Screen == ERVScreen::Finished) && Car->Earned > 0) Text(TEXT("+") + RV::Money(Car->Earned) + TEXT(" this drive"), Right - 4, Y + 54, 17, Cream, EFace::Bold, EAlign::Right, true);
 }
 
 void ARVHUD::Bar(const FString& Label, const FString& Value, float Part, float X, float Y, float Wide)
@@ -797,7 +815,7 @@ void ARVHUD::DrawRace()
 	}
 	else if (bNow && Left > -1) Text(TEXT("GO"), W() / 2, H() * .24f, 190, Fade(Gold, float(1 + Left)), EFace::Heavy, EAlign::Centre, true);
 
-	float Y = 158;
+	float Y = 202; // below the tyre and brake line
 	if (bNow && Left <= 0 && Car->Field.Num())
 	{
 		const TArray<FRVStanding> All = Car->Standings();
@@ -967,7 +985,7 @@ void ARVHUD::DrawPrize()
 	Text(TEXT("You won a part"), X + 140, Y + 22, 19, Gold, EFace::Bold);
 	Text(G.Name, X + 138, Y + 46, 32, Cream, EFace::Heavy);
 	Text(G.Does, X + 140, Y + 92, 21, Cream, EFace::Medium);
-	Text(TEXT("Fit it in the garage: Power, Won part"), X + 140, Y + 128, 18, Dim, EFace::Medium);
+	Text(TEXT("Fit it in the garage: Power, Special part"), X + 140, Y + 128, 18, Dim, EFace::Medium);
 }
 
 // Everybody's place and time.
@@ -1155,6 +1173,32 @@ void ARVHUD::DrawWardrobe()
 	Keys({{TEXT("Q E"), TEXT("Section")}, {TEXT("W S"), TEXT("Choose")}, {TEXT("A D"), TEXT("Change")}, {TEXT("Mouse"), TEXT("Turn around")}}, W() / 2, H() - 84);
 }
 
+// Engine speed over road speed, gear by gear: the factory's in grey, the new ones in gold.
+void ARVHUD::DrawRatios(float X, float Y, float Wide, float Tall, const FRVTune& T)
+{
+	const int32 C = Car->CarNumber(), Num = RVDrive::Gears(C);
+	const double Fastest = 260;
+	Fill(X, Y, Wide, Tall, FLinearColor(.014f, .018f, .029f, .78f));
+	auto At = [&](double Kmh, double Rpm) { return FVector2D(X + 12 + (Wide - 24) * FMath::Min(1.0, Kmh / Fastest), Y + Tall - 24 - (Tall - 34) * FMath::Min(1.0, Rpm / 7000)) * U; };
+	auto Line = [&](const FVector2D& A, const FVector2D& B, const FLinearColor& Hue, float Thick) { Canvas->K2_DrawLine(A, B, Thick * U, Hue); };
+	for (int32 k = 0; k <= 200; k += 50) { Line(At(k, 0), At(k, 7000), FLinearColor(1, 1, 1, .06f), 1); Text(FString::FromInt(k), At(k, 0).X / U + 4, Y + Tall - 21, 14, Dim, EFace::Medium); }
+	Text(TEXT("km/h"), X + Wide - 12, Y + Tall - 21, 14, Dim, EFace::Medium, EAlign::Right);
+	for (int32 Pass = T.bGears ? 0 : 1; Pass < 2; ++Pass)
+	{
+		const FRVTune Plain;
+		const FRVTune& Q = Pass ? T : Plain;
+		const FLinearColor Hue = Pass ? Gold : FLinearColor(.36f, .38f, .42f, .8f);
+		double From = 0;
+		for (int32 g = 1; g <= Num; ++g)
+		{
+			const double R = RVDrive::Geared(C, Q, g) / 3.6, To = FMath::Min(Fastest, (g < Num ? RVDrive::ShiftAt(C, T) : 6490) / R);
+			Line(At(From, From * R), At(To, To * R), Hue, Pass ? 3 : 2);
+			if (g < Num) Line(At(To, To * R), At(To, To * RVDrive::Geared(C, Q, g + 1) / 3.6), Fade(Hue, .4f), 1.5f);
+			From = To;
+		}
+	}
+}
+
 void ARVHUD::DrawGarage(){
 	const FRVCarSpec& C = Car->Spec();
 	const float X = 60, Wide = 620;
@@ -1165,20 +1209,84 @@ void ARVHUD::DrawGarage(){
 
 	const FRVTune T(Car->Draft);
 	const struct { const TCHAR* Name; double Gain, Most; bool bLess; } Stats[] = {
-		{TEXT("Torque"), T.Power * (1 + T.Boost) - 1, .55, false}, {TEXT("Shift time"), 1 - T.Shift, .56, true}, {TEXT("Grip"), T.Grip - 1, .09, false}, {TEXT("Braking"), T.Stop - 1, .23, false}};
+		{TEXT("Torque"), T.Power * (1 + T.Boost) * RVDrive::Strength(Car->CarNumber(), T) - 1, .55, false}, {TEXT("Shift time"), 1 - T.Shift, .56, true}, {TEXT("Grip"), T.Grip * T.Corner - 1, .09, false}, {TEXT("Braking"), T.Stop * T.Bite - 1, .23, false}};
 	const float SY = H() - 268;
-	for (int32 i = 0; i < 4; ++i)
+	const TArray<FRVTab>& Tabs0 = FRVFleet::Get().Tabs;
+	const TArray<int32> Now = Tabs0.IsValidIndex(Car->GarageTab) ? Tabs0[Car->GarageTab].Rows : TArray<int32>();
+	const bool bVinyl = Now.Contains(int32(RVPart::Layer)), bGears = Now.Contains(int32(RVPart::Final));
+	if (bGears) DrawRatios(X, SY - 40, Wide, 124, T);
+	else if (!bVinyl) for (int32 i = 0; i < 4; ++i)
 	{
 		const int32 Pc = FMath::RoundToInt(Stats[i].Gain * 100);
-		Bar(Stats[i].Name, Pc ? FString::Printf(TEXT("%s%d%%"), Stats[i].bLess ? TEXT("\u2212") : TEXT("+"), Pc) : FString(TEXT("Stock")), float(.12 + Stats[i].Gain / Stats[i].Most * .88), X + (i % 2) * (Wide / 2 + 10), SY + (i / 2) * 48, Wide / 2 - 10);
+		Bar(Stats[i].Name, Pc ? FString::Printf(TEXT("%s%d%%"), Stats[i].bLess != (Pc < 0) ? TEXT("\u2212") : TEXT("+"), FMath::Abs(Pc)) : FString(TEXT("Stock")), float(.12 + Stats[i].Gain / Stats[i].Most * .88), X + (i % 2) * (Wide / 2 + 10), SY + (i / 2) * 48, Wide / 2 - 10);
 	}
 	const int32 Price = Car->Profile.Quote(C.Id, Car->Draft);
 	const bool bShort = Price > Car->Profile.Coins, bNew = Car->Changed();
-	const FString Fit = bShort ? RV::Money(Price - Car->Profile.Coins) + TEXT(" short") : Price ? TEXT("Fit for ") + RV::Money(Price) : bNew ? FString(TEXT("Fit parts")) : FString(TEXT("Done"));
+	const FString Why = Price ? Car->Profile.Blocked(Car->Draft) : FString();
+	const FString Fit = !Why.IsEmpty() ? FString(TEXT("Bigger garage")) : bShort ? RV::Money(Price - Car->Profile.Coins) + TEXT(" short") : Price ? TEXT("Fit for ") + RV::Money(Price) : bNew ? FString(TEXT("Fit parts")) : FString(TEXT("Done"));
 	const float BY = H() - 160;
-	Button(Fit, TEXT("Enter"), X, BY, 300, bShort ? FLinearColor(.16f, .02f, .03f, .95f) : bNew ? Red : FLinearColor(.05f, .06f, .085f, .95f), ERVHit::Accept);
+	Button(Fit, TEXT("Enter"), X, BY, 300, bShort || !Why.IsEmpty() ? FLinearColor(.16f, .02f, .03f, .95f) : bNew ? Red : FLinearColor(.05f, .06f, .085f, .95f), ERVHit::Accept);
 	Button(TEXT("Leave"), TEXT("Esc"), X + 294, BY, 160, FLinearColor(.05f, .06f, .085f, .95f), ERVHit::Cancel);
 	Button(TEXT("Factory"), TEXT("F"), X + 448, BY, 172, FLinearColor(.05f, .06f, .085f, .95f), ERVHit::Factory);
 	if (Car->bTyping) Keys({{TEXT("A-Z 0-9"), TEXT("Type")}, {TEXT("Enter"), TEXT("Done")}}, W() / 2, H() - 84);
 	else Keys({{TEXT("Q E"), TEXT("Section")}, {TEXT("W S"), TEXT("Part")}, {TEXT("A D"), TEXT("Change")}, {TEXT("C"), TEXT("Whole car")}, {TEXT("Space"), TEXT("Rev engine")}, {TEXT("Mouse"), TEXT("Look around")}}, W() / 2, H() - 84);
+}
+// The Career screen: lists on the left, the driver's standing at the top right, the car in question on the road.
+void ARVHUD::DrawCareer()
+{
+	const float X = 78, Wide = 760;
+	Picture(TEXT("fade"), 0, 0, 1240, H(), FLinearColor(.004f, .006f, .012f, .96f));
+	Heading(RVCareer::Title(Car->Profile.Level()), TEXT("Career"), X, 54);
+	const float Top = Tabs(X, 156, Wide), Room = H() - 100 - Top - 110;
+	List(X, Top, Wide, 48, false, FMath::Max(4, int32(Room / 48)));
+	Button(TEXT("Choose"), TEXT("Enter"), X, H() - 83, 200, Red, ERVHit::Accept);
+	Button(TEXT("Back"), TEXT("Esc"), X + 206, H() - 83, 150, FLinearColor(.05f, .06f, .085f, .95f), ERVHit::Cancel);
+	Keys({{TEXT("Q E"), TEXT("Page")}, {TEXT("W S"), TEXT("Choose")}}, X + 545, H() - 82);
+
+	const FRVCareer& Life = Car->Profile.Career;
+	const int32 Level = Car->Profile.Level();
+	const float CW = 470, CX = W() - 520, CY = 54;
+	Rounded(CX - 26, CY - 12, CW + 52, 190, FLinearColor(.006f, .008f, .014f, .8f));
+	Text(RV::Money(Car->Profile.Coins), CX, CY, 46, Gold, EFace::Heavy, EAlign::Left, true);
+	const RVCareer::FGarage& G = RVCareer::Garages()[Life.Garage];
+	Text(FString::Printf(TEXT("%s   %d / %d cars"), G.Name, Car->Profile.Garaged(), G.Slots), CX, CY + 58, 18, Dim, EFace::Bold);
+	Text(FString::Printf(TEXT("Driver level %d"), Level), CX, CY + 98, 23, Cream, EFace::Heavy);
+	const int32 From = RVCareer::RepFor(Level), To = RVCareer::RepFor(Level + 1);
+	const bool bTop = Level >= RVCareer::Levels;
+	Text(bTop ? FString(TEXT("Highest level")) : FString::Printf(TEXT("%d of %d reputation"), Life.Rep - From, To - From), CX + CW, CY + 102, 17, Dim, EFace::Bold, EAlign::Right);
+	Fill(CX, CY + 138, CW, 8, FLinearColor(.12f, .13f, .16f, .9f));
+	Fill(CX, CY + 138, CW * (bTop ? 1.f : FMath::Clamp(float(Life.Rep - From) / (To - From), 0.f, 1.f)), 8, Red);
+	if (Car->TabNow() == 4) return;
+	DrawCar(CX, H() - 330);
+	// The state of the car on show.
+	const FRVWear Wear = Car->bDeal ? Car->DealWear : Life.Wear.FindRef(Car->Spec().Id);
+	Rounded(CX - 26, H() - 400, CW + 52, 50, FLinearColor(.006f, .008f, .014f, .74f));
+	Text(FString::Printf(TEXT("Body  %d%%"), FMath::RoundToInt32(100 - Wear.Body * 100)), CX, H() - 390, 21, Wear.Body > .3 ? Gold : Cream, EFace::Bold);
+	Text(FString::Printf(TEXT("Engine  %d%%"), FMath::RoundToInt32(100 - Wear.Engine * 100)), CX + 150, H() - 390, 21, Wear.Engine > .25 ? Gold : Cream, EFace::Bold);
+	Text(RV::Money(int32(Wear.Km)).Mid(1) + TEXT(" km"), CX + CW, H() - 390, 21, Dim, EFace::Bold, EAlign::Right);
+}
+
+void ARVHUD::DrawSlip(float X, float Y)
+{
+	if (!FRVProfile::bShop || Car->Slip.Num() == 0) return;
+	const int32 Num = Car->Slip.Num(), Level = Car->Profile.Level();
+	const float Wide = 480, Line = FMath::Min(34.f, (H() - Y - 190) / FMath::Max(1, Num));
+	Rounded(X, Y, Wide, 62 + Num * Line + 116, FLinearColor(.006f, .008f, .014f, .88f));
+	Text(TEXT("This drive"), X + 26, Y + 16, 25, Cream, EFace::Heavy);
+	Text(TEXT("+") + RV::Money(Car->Earned), X + Wide - 26, Y + 16, 25, Gold, EFace::Heavy, EAlign::Right);
+	Y += 60;
+	for (const FRVPay& L : Car->Slip)
+	{
+		Text(L.Times > 1 ? FString::Printf(TEXT("%s  \u00D7%d"), *L.Label, L.Times) : L.Label, X + 26, Y, FMath::Min(19.f, Line * .6f), Dim, EFace::Bold);
+		Text(RV::Money(L.Amount), X + Wide - 26, Y, FMath::Min(19.f, Line * .6f), Cream, EFace::Bold, EAlign::Right);
+		Y += Line;
+	}
+	Fill(X + 26, Y + 6, Wide - 52, 1, Dim);
+	const int32 From = RVCareer::RepFor(Level), To = RVCareer::RepFor(Level + 1), Rep = Car->Profile.Career.Rep;
+	Text(Car->LevelUp ? FString::Printf(TEXT("Driver level %d reached"), Level) : FString::Printf(TEXT("Driver level %d"), Level), X + 26, Y + 20, 21, Car->LevelUp ? Gold : Cream, EFace::Heavy);
+	Text(FString::Printf(TEXT("+%d reputation"), Car->EarnedRep), X + Wide - 26, Y + 22, 18, Dim, EFace::Bold, EAlign::Right);
+	Fill(X + 26, Y + 58, Wide - 52, 7, FLinearColor(.12f, .13f, .16f, .9f));
+	Fill(X + 26, Y + 58, (Wide - 52) * (Level >= RVCareer::Levels ? 1.f : FMath::Clamp(float(Rep - From) / (To - From), 0.f, 1.f)), 7, Red);
+	const FRVWear Wear = Car->Profile.Career.Wear.FindRef(Car->Spec().Id);
+	Text(FString::Printf(TEXT("Car: body %d%%, engine %d%%"), FMath::RoundToInt32(100 - Wear.Body * 100), FMath::RoundToInt32(100 - Wear.Engine * 100)), X + 26, Y + 78, 17, Wear.Body > .3 || Wear.Engine > .25 ? Gold : Dim, EFace::Medium);
 }

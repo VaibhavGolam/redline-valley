@@ -481,6 +481,41 @@ return normalize(abs(d)*n-sign(d)*(ddx(hgt)*r1+ddy(hgt)*r2)*.8*fine);
 """
 
 
+# Designs over the paint, by number, in the order of RVLivery::List(). Everything is worked out from where a point
+# sits on the car: q.x forward, q.y to the side, q.z up, in cm. z is the height as a part of the car's own.
+LIVERY = """
+#define AA(v) saturate((v)/max(fwidth(v),1e-3)+.5)
+int k=(int)round(Livery);
+if(k<=0) return C;
+struct FH{float h(float2 p){return frac(sin(dot(p,float2(41.3,289.1)))*43758.55);}}H;
+float3 q=L+At.xyz;float side=abs(q.y),z=q.z/max(Size.z,1)*100,x=q.x/max(Size.x,1);
+float a=0,b=0;
+if(k==1){a=AA(min(side-8,24-side));b=AA(min(side-27,29-side));}
+else if(k==2){float l=z-(44+11*x);a=AA(8.5-3.5*x-abs(l));b=AA(1.5-abs(l-14+3*x));}
+else if(k==3){float l=z-62-34*x;a=AA(-l);b=AA(3.2-abs(l-5.5));}
+else if(k==4){float w=4.5*sin(q.x*.052),v=5*sin(q.x*.052+1.3);a=AA(40+w-z);b=max(AA(1.5-abs(z-44-w)),AA(1.1-abs(z-52-v)));}
+else if(k==5){float3 n0=cross(ddx(L),ddy(L));float up=step(.62,abs(n0.z)/max(length(n0),1e-6));float u=lerp(q.x+q.z*.55,q.y+q.x*.3+500,up);z=lerp(z,frac((q.x+400)/140)*100,up);float n=floor(u/9),h=H.h(float2(n,3)),g=H.h(float2(n,7));float f=abs(frac(u/9)-.5)*9;
+ float lo=8+34*h,hi=lo+22+46*g;a=AA(1.7*h+.5-f)*AA(z-lo)*AA(hi-z)*step(.3,g);b=AA(1.2*g+.4-f)*AA(z-lo+9)*AA(lo+8-z)*step(h,.62);}
+else if(k==6){float3 c=floor(float3(q.x+400,q.y+400.5,q.z)/11.5);float s=fmod(c.x+c.y+c.z,2);float far=(-x-.12)*1.35;float on=step(H.h(c.xy+c.z*3.7),far);a=on*(1-s);b=on*s;}
+else if(k==7){float2 u=float2(q.x+.35*q.z,q.y*.8+q.z)*.0145;float v=sin(u.x*2.1+1.1*sin(u.y*1.7))+.8*sin(u.y*2.9+1.4*sin(u.x*1.3))+.4*sin(u.x*4.3-u.y*3.1);
+ float t=v*3.2;float r=abs(frac(t)-.5);a=saturate((.075-r)/max(fwidth(t),1e-3)+.5);}
+else if(k==8){a=max(AA(27-side),AA(22-z));b=max(AA(1.6-abs(side-30.5)),AA(1.5-abs(z-25.5)));}
+else if(k==9){float u=q.x*.078+1.5*sin(z*.055+1.7*sin(q.x*.019))+.7*sin(side*.05+q.x*.03);float v=sin(u*3.1416)-(.18+.62*abs(z-66)/66);a=AA(v);b=AA(-v)*.86;}
+else if(k==10){a=AA(z-71);b=max(AA(1.7-abs(z-67)),AA(z-71)*AA(1.4-abs(side-12)));}
+return lerp(lerp(C,A.rgb,a),B.rgb,b);
+"""
+
+# The player's own design, drawn by RVVinyl::Paint onto one sheet: left side, right side, top. The same numbers are there.
+VINYL = """
+if(On<.5) return C;
+float3 q=L+At.xyz;float2 u=float2(q.x/(2*Size.x)+.5,saturate(1-q.z/Size.z)),t=float2(u.x,saturate(q.y/(2*Size.y)+.5));
+float2 side=float2(q.y<0?1-u.x:u.x,((q.y<0?0:488)+clamp(u.y*488,1.5,486.5))/1648),top=float2(t.x,(976+clamp(t.y*672,1.5,670.5))/1648);
+float2 sx=ddx(u),sy=ddy(u),tx=ddx(t),ty=ddy(t);sx.y*=488./1648;sy.y*=488./1648;tx.y*=672./1648;ty.y*=672./1648;
+float3 n=normalize(NL);bool up=n.z>.8;
+float4 v=up?Vinyl.SampleGrad(VinylSampler,top,tx,ty):Vinyl.SampleGrad(VinylSampler,side,sx,sy)*(1-smoothstep(.72,.86,abs(n.x)));
+return C*(1-v.a)+v.rgb;
+"""
+
 def surface(name, **props):
     """Vertex colour (sRGB) x Tint. The second uv set carries metalness and roughness."""
     coat = props.pop("coat", False)
@@ -492,7 +527,13 @@ def surface(name, **props):
     if coat:
         # Metal flakes in the colour, and a Fresnel rim of sky light along the edges.
         local = node(mat, unreal.MaterialExpressionLocalPosition)
-        pins["colour"] = custom(mat, "float3 p=L*7.;float fine=1-smoothstep(.35,1.1,length(fwidth(p)));float3 i=floor(p);float h=frac(sin(dot(i,float3(12.99,78.23,37.72)))*43758.55);return C*(1+(h-.5)*.34*fine);", {"C": e, "L": local})
+        at, size = vector(mat, "LiveryAt", (0, 0, 0, 0)), vector(mat, "LiverySize", (200, 85, 140, 0))
+        livery = custom(mat, LIVERY, {"C": e, "L": local, "Livery": scalar(mat, "Livery", 0), "A": vector(mat, "LiveryA", (1, 1, 1, 1)), "B": vector(mat, "LiveryB", (1, 1, 1, 1)), "At": at, "Size": size})
+        sheet = node(mat, unreal.MaterialExpressionTextureObjectParameter, parameter_name="Vinyl", texture=unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        body = node(mat, unreal.MaterialExpressionTransform, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+        link(node(mat, unreal.MaterialExpressionVertexNormalWS), "", body, "")
+        vinyl = custom(mat, VINYL, {"C": livery, "L": local, "NL": body, "On": scalar(mat, "VinylOn", 0), "At": at, "Size": size, "Vinyl": sheet})
+        pins["colour"] = custom(mat, "float3 p=L*7.;float fine=1-smoothstep(.35,1.1,length(fwidth(p)));float3 i=floor(p);float h=frac(sin(dot(i,float3(12.99,78.23,37.72)))*43758.55);return C*(1+(h-.5)*.34*fine);", {"C": vinyl, "L": local})
         pins["glow"] = custom(mat, "float f=pow(1-saturate(abs(dot(normalize(N),normalize(Cam)))),3.6);float3 r=reflect(-normalize(Cam),normalize(N));float horizon=exp(-abs(r.z+.035)*11.);return E+Rim*(f*(.35+.65*saturate(N.z*Facing*.5+.6))*.4+horizon*(.045+.17*f));",
                               {"E": pins["glow"], "Facing": node(mat, unreal.MaterialExpressionTwoSidedSign), "Rim": weather(mat, "Rim"), "N": node(mat, unreal.MaterialExpressionVertexNormalWS), "Cam": node(mat, unreal.MaterialExpressionCameraVectorWS)})
         pins["colour"] = custom(mat, """

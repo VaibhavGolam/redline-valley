@@ -1,7 +1,7 @@
 // What lives along the ghat besides the game's own cars: a state bus, a goods truck, an auto-rickshaw,
 // a motorbike, a scooter, tea stalls, a viewpoint, cows, a dog, langurs and birds.
 // Space: x left, y up, z forward, metres. Every vehicle stands on y = 0 and turns about the origin.
-import {Model, Hull, box, ball, rod, lathe, pipe, sheet, facing, flesh, cone, hex, blend, smooth, shut, moved, V} from './shapes.mjs'
+import {Model, Hull, box, ball, rod, lathe, pipe, sheet, facing, flesh, cone, hex, blend, smooth, shut, moved, place, V} from './shapes.mjs'
 import {tyre} from './tyre.mjs'
 import * as T from 'three'
 
@@ -34,72 +34,124 @@ function wheel(R, W, rim, kind) {
 // Two walls that face each other, seen from below or through a gap.
 const arch = (side, x0, x1, z, r) => facing(sheet(20, 1, (u, v) => { const a = Math.PI * u; return [side * (x0 + (x1 - x0) * v), .02 + r * .96 + r * Math.sin(a) * .98, z + r * Math.cos(a)] }), 0, -1, 0)
 
-// ---- the red state bus
-export function bus(marks) {
-  const m = new Model(marks), L = 4.3, W = 1.16, red = {c: 0xffffff}
-  const hull = new Hull([[.42, 1.08, -L + .05, L - .1], [.5, 1.13, -L + .02, L - .03], [.75, W, -L, L], [1.4, W, -L, L - .02], [1.75, 1.15, -L + .01, L - .09], [2.35, 1.12, -L + .04, L - .3], [2.62, 1.08, -L + .1, L - .42], [2.78, .98, -L + .22, L - .56], [2.86, .8, -L + .42, L - .8], [2.89, .5, -L + .8, L - 1.2]], 11)
-  m.add('paint', hull.mesh(80, 26), red)
-  m.add('surface', box(0, .42, 0, 1.9, .16, 8.2, .04), DARK)
-  // The cream band under the windows, and thin lines beside it.
-  const cream = {c: 0xe9dfc2, r: .42}, line = {c: 0xe5b21c, r: .42}
-  for (const s of [1, -1]) {
-    m.add('surface', hull.side(s, -4.05, 3.98, 1.18, 1.36, .02, .01, 24), cream)
-    m.add('surface', hull.side(s, -4.05, 3.98, 1.12, 1.145, .01, .01, 24), line)
-    // One dark strip of glass with bright pillars, sliding frames and the bars every state bus has.
-    m.add('surface', hull.side(s, -3.95, 3.05, 1.42, 2.3, .09, .012, 24), {c: 0x0c0f11, r: .3})
-    for (let k = 0; k < 8; k++) {
-      const z0 = -3.9 + k * .87, z1 = z0 + .8
-      if (s < 0 || k < 7) m.add('glass', hull.side(s, z0, z1, 1.47, 2.25, .06, .021, 6), {c: 0x1c2a30})
-      const x = s * (hull.sideAt(1.9, z0 + .4) + .02)
-      m.add('surface', pipe([[s * (hull.sideAt(1.47, z0 + .4) + .018), 1.47, z0 + .4], [s * (hull.sideAt(2.25, z0 + .4) + .018), 2.25, z0 + .4]], .012, 6, 3), STEEL)
-      for (const y of [1.64, 1.79]) m.add('surface', rod(s * (hull.sideAt(y, z0 + .4) + .02), y, z0 + .4, .008, .8, 'z', 6), STEEL)
-    }
-    // Wheel arches.
-    for (const z of [2.75, -2.35]) { m.add('surface', facing(sheet(28, 3, (u, v) => { const a = Math.PI * u, r = .5 + .1 * v; return [s * (W + .012 + .012 * Math.sin(v * Math.PI)), .42 + r * Math.sin(a) * 1.02, z + r * Math.cos(a)] }), s, 0, 0), DARK); m.add('surface', facing(sheet(28, 6, (u, v) => { const a = Math.PI * u, r = .5 * v; return [s * (W + .006), .42 + r * Math.sin(a) * 1.02, z + r * Math.cos(a)] }), s, 0, 0), {c: 0x050505, r: 1}) }
-    m.add('surface', hull.side(s, -4.1, -.2, .56, .6, .01, .008, 20), DARK)
-    for (const z of [-3.6, -1.2, .4, 1.6]) m.add('surface', hull.side(s, z - .05, z + .05, .92, .96, .015, .01, 4), AMBER)
-    m.sign('bus_side', s * (hull.sideAt(.92, -.35) + .012), .92, .25, 2.6, .25, s * Math.PI / 2)
-    // Mirrors on arms.
-    m.add('surface', pipe([[s * 1.0, 2.35, 4.0], [s * 1.28, 2.42, 4.28], [s * 1.36, 2.2, 4.32]], .016, 8), DARK)
-    m.add('surface', box(s * 1.36, 2.0, 4.31, .2, .38, .07, .03), DARK)
-    m.add('surface', box(s * 1.36, 2.0, 4.272, .17, .34, .01, .004), {c: 0x9fb0ba, m: 1, r: .06})
+// ---- the red state bus of the Konkan depots: flat front, one big windscreen, a black window band and a domed roof
+// Coachwork whose corners have the same radius all round, as sheet steel is bent.
+class Coach extends Hull {
+  round(y) { const [, w, b, f] = this.row(y); return Math.min(.17, w * .95, (f - b) * .4) }
+  sideAt(y, z) { const [, w, b, f] = this.row(y), r = this.round(y), e = Math.max(0, Math.min(r, Math.abs(z - (b + f) / 2) - (f - b) / 2 + r)); return w - r + Math.sqrt(r * r - e * e) }
+  endAt(x, y, front) { const [, w, b, f] = this.row(y), r = this.round(y), e = Math.max(0, Math.min(r, Math.abs(x) - w + r)), l = (f - b) / 2 - r + Math.sqrt(r * r - e * e); return (b + f) / 2 + (front ? l : -l) }
+  corner(sx, front, a, y, lift = 0) { const [, w, b, f] = this.row(y), r = this.round(y), l = (f - b) / 2 - r; return [sx * (w - r + (r + lift) * Math.cos(a)), y, (b + f) / 2 + (front ? 1 : -1) * (l + (r + lift) * Math.sin(a))] }
+  // The skin between two heights, all the way round.
+  tube(y0, y1, up) {
+    const at = []
+    for (const [sx, front] of [[1, true], [-1, true], [-1, false], [1, false]]) { const go = sx > 0 === front; for (let k = 0; k <= 8; k++) at.push([sx, front, Math.PI / 2 * (go ? k : 8 - k) / 8]) }
+    const g = sheet(at.length, up, (u, v) => { const [sx, front, a] = at[Math.round(u * at.length) % at.length]; return this.corner(sx, front, a, y0 + (y1 - y0) * v) }, true)
+    let d = 0; for (let k = 0; k < g.n.length; k += 3) d += g.n[k] * g.p[k]
+    return d < 0 ? facing(g, -g.n[0], -g.n[1], -g.n[2]) : g
   }
-  // The door on the kerb side: folding leaves with their own windows.
-  m.add('surface', hull.side(1, 3.12, 3.92, .5, 2.34, .05, .014, 10), {c: 0x0c0f11, r: .4})
-  for (const z of [3.15, 3.54]) { m.add('paint', hull.side(1, z, z + .36, .54, 1.3, .03, .026, 6), red); m.add('glass', hull.side(1, z + .02, z + .34, 1.36, 2.28, .05, .026, 6), {c: 0x1c2a30}) }
-  // The driver's door and window.
-  m.add('glass', hull.side(-1, 3.2, 3.86, 1.46, 2.22, .07, .022, 8), {c: 0x1c2a30})
-  // Windscreen in two halves, wipers, the destination board above.
-  m.add('surface', hull.end(true, -1.05, 1.05, 1.34, 2.3, .14, .012, 30), {c: 0x0a0c0d, r: .3})
-  for (const s of [1, -1]) { m.add('glass', hull.end(true, s > 0 ? .02 : -1.0, s > 0 ? 1.0 : -.02, 1.38, 2.26, .11, .024, 16), {c: 0x22343c}); m.add('surface', pipe([[s * .55, 1.35, hull.endAt(.55, 1.35, true) + .03], [s * .2, 1.85, hull.endAt(.2, 1.85, true) + .03]], .01, 6, 3), DARK) }
-  m.sign('bus_board', 0, 2.47, hull.endAt(0, 2.47, true) + .03, 1.5, .24, 0, -.3)
-  m.add('surface', box(0, 2.47, hull.endAt(0, 2.47, true) - .02, 1.6, .3, .08, .03, -.3), DARK)
-  // Face: grille, lamps in chrome rims, badge, bumper and plate.
-  m.add('surface', hull.end(true, -.62, .62, .8, 1.12, .08, .008, 16), DARK)
-  for (let k = 0; k < 5; k++) m.add('surface', hull.end(true, -.57, .57, .84 + k * .055, .858 + k * .055, .006, .02, 16), STEEL)
-  m.add('surface', hull.end(true, -1.0, 1.0, 1.2, 1.32, .03, .006, 24), cream)
-  m.sign('bus_logo', 0, 1.0, hull.endAt(0, 1, true) + .032, .24, .24)
-  for (const s of [1, -1]) {
-    const x = s * .84, z = hull.endAt(.84, .95, true)
-    for (const [dx, r] of [[-.1, .1], [.1, .085]]) { m.add('surface', lathe([[r * 1.25, 0], [r * 1.22, .04], [r, .045], [r * .98, .01]], 24, 'y', 0, 0, 0), CHROME); const q = m.pieces.pop(); m.pieces.push(moved(q, new T.Matrix4().makeRotationX(Math.PI / 2).setPosition(x + s * dx, .95, z - .015))); m.add('head', ball(x + s * dx, .95, z - .01, r, r, .05, 18), LENS) }
-    m.add('surface', hull.end(true, x - .12, x + .12, .74, .8, .02, .012, 8), AMBER)
-    m.add('brake', hull.end(false, s * .92 - .1, s * .92 + .1, .86, 1.0, .03, .012, 8), RED); m.add('surface', hull.end(false, s * .92 - .1, s * .92 + .1, 1.02, 1.12, .03, .012, 8), AMBER)
-  }
-  m.add('surface', box(0, .54, L - .02, 2.2, .2, .2, .07), {c: 0x24282b, r: .5}); m.add('surface', box(0, .54, -L + .01, 2.2, .18, .16, .06), {c: 0x24282b, r: .5})
-  m.sign('plate_bus', 0, .56, L + .085, .46, .11); m.sign('plate_bus', .45, .8, -L - .012, .46, .11, Math.PI)
-  // Back: a window, a ladder to the roof rack, and the rack with luggage.
-  m.add('surface', hull.end(false, -.85, .85, 1.45, 2.2, .1, .012, 20), {c: 0x0a0c0d, r: .3}); m.add('glass', hull.end(false, -.8, .8, 1.5, 2.15, .08, .024, 20), {c: 0x1c2a30})
-  m.sign('bus_back', 0, 1.27, -L - .012, 1.2, .14, Math.PI)
-  for (const x of [-.95, -.62]) m.add('surface', pipe([[x, .75, -L - .05], [x, 2.6, -L - .02], [x, 2.98, -L + .4]], .014, 6), STEEL)
-  for (let k = 0; k < 7; k++) m.add('surface', rod(-.785, .85 + k * .28, -L - .045, .011, .33, 'x', 6), STEEL)
-  for (const s of [1, -1]) m.add('surface', pipe([[s * .82, 3.02, 1.6], [s * .82, 3.02, -3.6]], .016, 6, 4), STEEL)
-  for (let k = 0; k < 9; k++) { m.add('surface', pipe([[-.82, 3.02, 1.6 - k * .65], [0, 2.95, 1.6 - k * .65], [.82, 3.02, 1.6 - k * .65]], .012, 6, 4), STEEL); for (const s of [1, -1]) m.add('surface', rod(s * .82, 2.92, 1.6 - k * .65, .01, .2, 'y', 6), STEEL) }
-  m.add('surface', box(.2, 3.16, -1.2, .8, .34, .55, .09, 0, .2), {c: 0x5a3b24, r: .8}); m.add('surface', box(-.35, 3.14, -2.2, .62, .3, .7, .12, 0, -.3), {c: 0x31556e, r: .85}); m.add('surface', ball(.3, 3.14, -2.5, .34, .2, .3), {c: 0xc7b48a, r: .95})
-  const R = .46
-  return {model: m, wheel: wheel(R, .28, .56, 'steel'), wheels: [[1.0, 2.75, 1], [-1.0, 2.75, 1], [.98, -2.35, 0], [-.98, -2.35, 0]].map(([x, z, f]) => [x, R, z, f]), radius: R, half: [1.17, 4.38], beams: [.84, .95, 4.3],
-    paint: [0xb5141a, 0xb5141a, 0xc32318], driver: {look: {skin: 3, beard: 1, top: 1, jacket: 13, trousers: 2, hair: 3, hat: 0}, hip: [-.55, 1.32, 3.2], wheel: [-.55, 1.66, 3.72], lean: .05, low: 1.0}}
 }
-
+const bar = (x, y, z, w, h, d, rx = 0) => place(new T.BoxGeometry(w, h, d), x, y, z, rx)
+export function bus(marks) {
+  const m = new Model(marks), L = 4.6, red = {c: 0xffffff}, ALU = {c: 0xb9bcb8, m: .55, r: .42}, BLACK = {c: 0x17191a, r: .5}, INSIDE = {c: 0x15181a, r: .9}, TINT = {c: 0x26343a}
+  const SILL = 1.62, HEAD = 2.64
+  const hull = new Coach([[.5, 1.13, -L + .03, L - .05], [.58, 1.16, -L + .01, L - .02], [.9, 1.17, -L, L], [1.62, 1.17, -L, L - .01], [1.8, 1.168, -L, L - .035], [2.64, 1.15, -L + .02, L - .17], [2.76, 1.125, -L + .05, L - .15], [2.88, 1.03, -L + .11, L - .2], [2.98, .82, -L + .24, L - .36], [3.04, .52, -L + .5, L - .66], [3.07, .2, -L + .9, L - 1.1]])
+  // Road dust climbs up the lower panels.
+  const dusty = g => { g.c = []; for (let k = 0; k < g.p.length; k += 3) { const d = 1 - smooth(.5, 1.15, g.p[k + 1]); g.c.push(1 - .16 * d, 1 - .1 * d, 1 - .25 * d) } return g }
+  m.add('paint', dusty(hull.tube(.5, SILL, 12)), red); m.add('paint', hull.tube(HEAD, 3.07, 14), red)
+  m.add('paint', bar(0, 3.066, -.1, .42, .012, 2 * L - 2.1), red)
+  m.add('surface', bar(0, .52, 0, 2.1, .06, 2 * L - .3), DARK); m.add('surface', bar(0, .42, -.3, .9, .2, 2 * L - 1.4), DARK)
+  m.add('surface', bar(0, SILL - .07, 0, 2.24, .03, 2 * L - .22), INSIDE); m.add('surface', bar(0, HEAD + .02, -.05, 2.24, .03, 2 * L - .45), {c: 0x8f8c80, r: .9})
+  // Corner posts and the back wall keep the colour of the body; both faces are there, since one looks in through the glass.
+  const wall = (make, x, y, z) => { m.add('paint', facing(make(0), x, y, z), red); m.add('surface', facing(make(-.03), -x, -y, -z), INSIDE) }
+  for (const s of [1, -1]) for (const front of [true, false]) wall(lift => sheet(8, 6, (u, v) => hull.corner(s, front, Math.PI / 2 * u, SILL - .01 + (HEAD - SILL + .02) * v, lift)), s, 0, front ? 1 : -1)
+  wall(lift => hull.end(false, -.1, .1, SILL - .01, HEAD + .01, .002, lift, 2), 0, 0, -1); wall(lift => hull.end(false, -1, 1, 2.5, HEAD + .01, .002, lift, 6), 0, 0, -1)
+  // Windows: nine bays, each with two aluminium sashes, some pushed open, and a small fixed light above.
+  const Z = 4.41, bay = 2 * Z / 9, slid = [.1, .55, 1, .35, .8, 0, .6, 1, .25, .7, .15, .9]
+  for (const s of [1, -1]) {
+    const X = y => s * (hull.sideAt(y, 0) - .018)
+    m.add('surface', hull.side(s, -Z, Z, 2.25, 2.34, .002, .004, 4), BLACK); m.add('surface', hull.side(s, -Z, Z, 2.56, HEAD + .015, .002, .004, 4), BLACK); m.add('surface', hull.side(s, -Z, Z, SILL - .03, SILL + .035, .002, .004, 4), BLACK)
+    m.add('surface', bar(X(2.3), 2.295, 0, .035, .09, 2 * Z), BLACK); m.add('surface', bar(X(2.6), 2.6, 0, .035, .08, 2 * Z), BLACK)
+    for (let k = 0; k <= 9; k++) { const z = Z - k * bay, w = k % 9 ? .075 : .06; m.add('surface', bar(s * 1.143, (SILL + HEAD) / 2, z, .044, HEAD - SILL, w), BLACK) }
+    for (let k = 0; k < 9; k++) {
+      const z1 = Z - k * bay - .045, z0 = z1 - bay + .09, mid = (z0 + z1) / 2, half = (z1 - z0) / 2
+      const sash = (z, w, x) => { m.add('glass', bar(s * (x - .002), 1.947, z, .004, .57, w - .04), TINT); for (const e of [-1, 1]) { m.add('surface', bar(s * x, 1.947, z + e * (w / 2 - .016), .018, .6, .032), ALU); m.add('surface', bar(s * x, 1.947 + e * .287, z, .018, .028, w), ALU) } }
+      sash(z1 - half / 2, half, 1.15); sash(z0 + half / 2 + slid[(k * 5 + (s > 0 ? 0 : 3)) % 12] * half * .92, half, 1.128)
+      m.add('glass', bar(X(2.45), 2.45, mid, .006, .21, 2 * half), {c: 0x182226}); for (const e of [-1, 1]) m.add('surface', bar(X(2.45) + s * .012, 2.45 + e * .1, mid, .01, .012, 2 * half), GREY)
+      m.add('surface', bar(X(2.45) + s * .012, 2.45, mid, .01, .2, .014), GREY)
+    }
+    // Panel joints with their rivet strips, the yellow line and the arches.
+    for (const z of [-3.45, -2.72, -1.05, -.1, .85, 3.98]) m.add('surface', hull.side(s, z - .005, z + .005, .56, 1.58, .001, .003, 1), {c: 0x5c0f0b, r: .7})
+    m.add('surface', hull.side(s, -L + .2, 4.4, .74, .75, .001, .003, 4), {c: 0x5c0f0b, r: .7})
+    m.add('surface', hull.side(s, -L + .19, 4.4, 1.085, 1.135, .004, .005, 12), {c: 0xe7a51c, r: .45})
+    for (const z of [3.3, -1.95]) { m.add('surface', facing(sheet(28, 5, (u, v) => { const a = Math.PI * u, r = .56 * v; return [s * 1.175, .44 + r * Math.sin(a) * 1.04, z + r * Math.cos(a)] }), s, 0, 0), {c: 0x060606, r: 1}); m.add('paint', facing(sheet(28, 3, (u, v) => { const a = Math.PI * u, r = .55 + .05 * v; return [s * (1.172 + .022 * Math.sin(v * Math.PI)), .44 + r * Math.sin(a) * 1.04, z + r * Math.cos(a)] }), s, 0, 0), {c: 0xd8d0cc}) }
+    m.add('surface', bar(s * 1.02, .3, -2.62, .3, .4, .015), RUBBER)
+    for (const z of [2.45, -.55, -4.2]) m.add('surface', hull.side(s, z - .045, z + .045, .92, .965, .01, .012, 2), AMBER)
+    m.sign('bus_logo', s * (1.17 + .008), 1.36, s > 0 ? 2.72 : 2.2, .34, .34, s * Math.PI / 2)
+    m.sign('plate_bus_mr', s * (1.17 + .006), .86, -4.22, .3, .2, s * Math.PI / 2)
+    // Mirror on a bent arm at the front corner.
+    m.add('surface', pipe([[s * 1.1, 2.5, 4.36], [s * 1.33, 2.52, 4.6], [s * 1.36, 2.3, 4.62], [s * 1.35, 1.86, 4.62], [s * 1.15, 1.74, 4.5]], .013, 6, 14), DARK)
+    m.add('surface', box(s * 1.37, 2.12, 4.64, .19, .36, .06, .025), DARK); m.add('surface', bar(s * 1.37, 2.12, 4.607, .16, .32, .008), {c: 0x9fb0ba, m: 1, r: .06})
+  }
+  // Passenger door behind the front wheel on the kerb side: it hangs lower than the skirt, with a step and a grab rail.
+  m.add('paint', dusty(hull.side(1, 1.5, 2.42, .37, 1.56, .02, .016, 8)), red)
+  for (const z of [1.5, 2.42]) m.add('surface', bar(1.18, .97, z, .02, 1.2, .012), {c: 0x3a0a08, r: .8})
+  m.add('surface', bar(1.05, .37, 1.96, .32, .03, .88), DARK); m.add('surface', pipe([[1.2, 1.02, 1.62], [1.235, 1.08, 1.62], [1.235, 1.42, 1.62], [1.2, 1.48, 1.62]], .011, 6, 8), ALU); m.add('surface', bar(1.2, 1.3, 2.33, .03, .035, .12), CHROME)
+  m.add('surface', hull.side(1, 1.5, 2.42, 1.085, 1.135, .004, .021, 4), {c: 0xe7a51c, r: .45})
+  // The low window by the front corner, for seeing the kerb, and the driver's door opposite.
+  m.add('surface', hull.side(1, 4.08, 4.34, 1.16, 1.56, .04, .008, 4), ALU); m.add('surface', hull.side(1, 4.11, 4.31, 1.19, 1.53, .03, .013, 4), {c: 0x141b1e, r: .15})
+  m.add('surface', bar(-1.185, 1.4, 4.02, .03, .035, .12), CHROME)
+  // Windscreen: one sheet in a black rubber seal, wipers hung from the top, boards behind the glass.
+  const seal = (x0, x1, y0, y1, front, wide, at) => { for (const e of [0, 1]) { m.add('surface', hull.end(front, x0, x1, e ? y1 - wide : y0, e ? y1 : y0 + wide, .002, at, 14), BLACK); m.add('surface', hull.end(front, e ? x1 - wide : x0, e ? x1 : x0 + wide, y0, y1, .002, at, 2), BLACK) } }
+  const WY0 = 1.75, WY1 = 2.62
+  m.add('paint', facing(hull.end(true, -1.0, 1.0, SILL - .01, WY0 + .02, .002, .001, 12), 0, 0, 1), red)
+  seal(-1.0, 1.0, WY0, WY1, true, .04, .008); m.add('glass', hull.end(true, -.97, .97, WY0 + .03, WY1 - .03, .05, .003, 20), {c: 0x2a3b42})
+  for (const [x, dx] of [[.5, -.12], [-.32, -.1]]) { const P = y => hull.endAt(0, y, true) + .03; m.add('surface', pipe([[x, 2.63, P(2.63)], [x + dx * .4, 2.35, P(2.35)], [x + dx, 2.0, P(2.0)]], .009, 5, 6), DARK); m.add('surface', bar(x + dx * .9, 2.14, P(2.14) - .008, .014, .46, .012, -.18), DARK) }
+  const inner = (y, d = .055) => hull.endAt(0, y, true) - d
+  m.sign('bus_service', -.55, 2.5, inner(2.5), .74, .142, 0, -.16); m.sign('bus_board', .42, 2.47, inner(2.47), .96, .155, 0, -.16)
+  m.add('surface', bar(0, 1.68, 4.33, 2.1, .16, .34), {c: 0x23282b, r: .8})
+  // The driver's wheel, flat as in every bus.
+  const ring = Array.from({length: 17}, (_, k) => { const a = 2 * Math.PI * k / 16; return [-.55 + .22 * Math.cos(a), 1.8 + .22 * Math.sin(a) * .62, 3.94 - .22 * Math.sin(a) * -.78] })
+  m.add('surface', pipe(ring, .013, 6, 32), DARK); m.add('surface', pipe([[-.55, 1.8, 3.94], [-.55, 1.58, 4.12]], .022, 6, 2), DARK); m.add('surface', bar(-.55, 1.8, 3.94, .42, .014, .03), DARK)
+  // The face: a black grille with square lamps at its ends, red louvres, two yellow plates and a white line.
+  const line = (x0, x1, y0, y1, look, lift = .006) => m.add('surface', hull.end(true, x0, x1, y0, y1, .003, lift, 10), look)
+  line(-.98, .98, 1.565, 1.6, {c: 0xe8e2d6, r: .5})
+  m.add('surface', hull.end(true, -.96, .96, .9, 1.3, .035, .006, 14), {c: 0x0e1011, r: .75})
+  for (let k = 0; k < 7; k++) m.add('surface', bar(0, .945 + k * .052, L + .016, 1.28, .018, .022), {c: 0x25292b, r: .55})
+  for (const x of [-.64, -.32, 0, .32, .64]) m.add('surface', bar(x, 1.1, L + .018, .022, .36, .026), {c: 0x25292b, r: .55})
+  m.add('surface', bar(0, 1.12, L + .03, .4, .1, .02), {c: 0x2c3134, r: .4}); m.sign('bus_badge', 0, 1.12, L + .042, .36, .075)
+  for (let k = 0; k < 3; k++) { line(-.36, .36, .78 + k * .036, .794 + k * .036, {c: 0x2a0806, r: .8}); line(-.34 + .22 * k, -.16 + .24 * k, 1.36, 1.385, {c: 0x2a0806, r: .8}) }
+  m.sign('plate_bus', .7, 1.44, L + .012, .36, .22); m.sign('plate_bus_mr', -.7, 1.44, L + .012, .36, .22)
+  for (const s of [1, -1]) {
+    m.add('surface', box(s * .81, 1.05, L + .012, .27, .23, .04, .015), GREY); m.add('surface', bar(s * .81, 1.05, L + .034, .235, .195, .006), CHROME); m.add('head', box(s * .81, 1.05, L + .036, .215, .175, .022, .01), LENS)
+    m.add('surface', bar(s * 1.02, 1.4, L - .012, .13, .06, .03), AMBER)
+    m.add('surface', pipe([[s * .32, .62, L + .1], [s * .32, .5, L + .15], [s * .52, .47, L + .15], [s * .55, .56, L + .1]], .013, 6, 10), GREY)
+  }
+  m.add('surface', box(0, .64, L + .04, 2.34, .2, .17, .035), {c: 0x1b1e20, r: .55}); m.add('surface', box(0, .64, L + .13, .46, .1, .03, .012), GREY)
+  // The back: two windows, a dark line, plates over the lamps, and a ladder up to the carrier.
+  const back = -L
+  for (const [x0, x1] of [[.09, 1.0], [-1.0, -.09]]) { seal(x0, x1, SILL - .012, 2.52, false, .03, .008); m.add('glass', hull.end(false, x0 + .02, x1 - .02, SILL + .04, 2.5, .05, .003, 8), TINT) }
+  m.add('surface', hull.end(false, -1.0, 1.0, 1.44, 1.485, .003, .004, 8), {c: 0x7d100c, r: .5})
+  for (const x of [-.55, .1, .62]) m.add('surface', bar(x, 1.05, back - .002, .008, .98, .008), {c: 0x5c0f0b, r: .7})
+  m.sign('plate_bus', .78, .92, back - .012, .36, .22, Math.PI); m.sign('plate_bus_mr', -.78, .92, back - .012, .36, .22, Math.PI)
+  for (const s of [1, -1]) { m.add('surface', box(s * .78, .73, back - .012, .34, .11, .05, .012), {c: 0xd9a514, r: .5}); m.add('brake', box(s * .84, .73, back - .034, .17, .085, .03, .01), RED); m.add('surface', box(s * .68, .73, back - .034, .09, .085, .03, .01), AMBER) }
+  m.sign('bus_back', -.22, 1.0, back - .01, .62, .09, Math.PI); m.sign('bus_depot', -.72, 1.24, back - .01, .3, .1, Math.PI)
+  m.add('surface', box(0, .56, back - .03, 2.3, .13, .13, .02), {c: 0x24282b, r: .55})
+  const IRON = {c: 0x3a2320, m: .2, r: .6}, RACK = 3.24
+  for (const x of [.28, .62]) m.add('surface', pipe([[x, .62, back - .06], [x, 1.6, back - .06], [x, 2.7, back - .05], [x, 3.12, back + .06], [x, RACK + .02, back + .34], [x, 3.1, back + .62]], .015, 6, 18), IRON)
+  for (let k = 0; k < 8; k++) m.add('surface', rod(.45, .82 + k * .29, back - .06, .011, .34, 'x', 6), IRON)
+  // The carrier over the back half, with its rails, slats and a few loads.
+  const C0 = -3.95, C1 = .5
+  for (const s of [1, -1]) { m.add('surface', rod(s * .8, RACK, (C0 + C1) / 2, .014, C1 - C0, 'z', 6), IRON); m.add('surface', rod(s * .8, RACK - .12, (C0 + C1) / 2, .01, C1 - C0, 'z', 5), IRON); for (let k = 0; k < 6; k++) m.add('surface', rod(s * .8, 3.11, C0 + k * (C1 - C0) / 5, .012, .28, 'y', 5), IRON) }
+  for (const z of [C0, C1]) m.add('surface', rod(0, RACK, z, .014, 1.6, 'x', 6), IRON)
+  for (let k = 0; k < 9; k++) m.add('surface', bar(0, 3.095, C0 + .1 + k * (C1 - C0 - .2) / 8, 1.58, .016, .07), IRON)
+  m.add('surface', box(.2, 3.26, -2.9, .72, .3, .5, .08, 0, .2), {c: 0x5a3b24, r: .8}); m.add('surface', box(-.3, 3.24, -2.1, .6, .26, .66, .11, 0, -.3), {c: 0x31556e, r: .85}); m.add('surface', ball(.32, 3.24, -1.4, .32, .17, .28, 14), {c: 0xc7b48a, r: .95})
+  // Seats two and two, and some travellers.
+  for (let k = 0; k < 7; k++) for (const s of [1, -1]) if (s < 0 || k) m.add('surface', bar(s * .62, 1.79, 1.55 - k * .86, .92, .5, .09, -.12), {c: 0x2b4a63, r: .85})
+  const riders = [['sit_woman', .82, 1.0], ['sit_man', .42, -.72], ['sit_man', .84, -1.58], ['sit_woman', .84, -3.3], ['sit_man', -.84, .98], ['sit_woman', -.84, -.74], ['sit_man', -.84, -2.46]].map(([who, x, z]) => [who, x, .88, z - .15])
+  const R = .48
+  return {model: m, riders, wheel: wheel(R, .28, .56, 'steel'), wheels: [[1.0, 3.3, 1], [-1.0, 3.3, 1], [.98, -1.95, 0], [-.98, -1.95, 0]].map(([x, z, f]) => [x, R, z, f]), radius: R, half: [1.18, 4.74], beams: [.81, 1.05, L],
+    paint: [0xd41c0c], driver: {look: {skin: 3, beard: 1, top: 1, jacket: 13, trousers: 2, hair: 3, hat: 0}, hip: [-.55, 1.42, 3.42], wheel: [-.55, 1.8, 3.94], lean: .05, low: 1.1}}
+}
 // ---- the goods truck: a rounded cab, a wooden body with painted planks, a tarpaulin
 export function truck(marks) {
   const m = new Model(marks), F = 3.05

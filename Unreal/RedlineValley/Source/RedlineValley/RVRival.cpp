@@ -75,7 +75,9 @@ void ARVRival::Wear(const FRVCard& Card)
 		SprayMat = UMaterialInstanceDynamic::Create(RVMaterials::Get(TEXT("M_RV_Spray")), this);
 		ARVWorld::Squares(Pieces[TEXT("spray")], 420, 450, SprayMat, true);
 	}
-	Model.Dress(Card.Build, this, Parts, PlateView);
+	Worn = Card.Build;
+	if (Worn.Vinyls() && !VinylView) VinylView = RVVinyl::Sheet(this, false);
+	Model.Dress(Card.Build, this, Parts, PlateView, VinylView);
 	Model.Collect(Kept);
 	Plate = Card.Build.Plate.IsEmpty() ? C.Plate : Card.Build.Plate;
 	PlateDraws = 3;
@@ -119,7 +121,7 @@ void ARVRival::Show(const FRVMoment& M, float Dt, ARVWorld* World, const FVector
 	const double Travel = FMath::Atan2(P.Lat, FMath::Max(1.0, P.V));
 	const double Turn = FMath::Clamp(P.SteerAmount - (P.Skid ? Travel * 2.6 : 0), -1.7, 1.7) * .36;
 	for (int32 i = 0; i < Wheels.Num() && i < Model.Wheels.Num(); ++i)
-		Wheels[i]->SetRelativeRotation(FQuat(FVector::UpVector, Model.Wheels[i].Position.X > 0 ? Turn : 0) * FQuat(FVector::RightVector, i < 4 && !(P.bHandbrake && Model.Wheels[i].Position.X < 0) ? P.Spin : 0));
+		Wheels[i]->SetRelativeRotation(P.Tune.Stand(Model.Wheels[i].Position.X > 0, Model.Wheels[i].bLeft, Model.Wheels[i].Position.X > 0 ? Turn : 0) * FQuat(FVector::RightVector, i < 4 && !(P.bHandbrake && Model.Wheels[i].Position.X < 0) ? P.Spin : 0));
 	const FVector Rel = GetActorLocation() - Eye;
 	// Bending a body costs time: only when it can be seen.
 	const bool bNear = Rel.SizeSquared() < FMath::Square(Reach);

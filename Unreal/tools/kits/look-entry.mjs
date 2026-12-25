@@ -25,6 +25,6 @@ window.look = (style, row, choice, view, more = {}) => {
 }
 window.sheet = async (style, cells, across = 5) => {
   const c = document.createElement('canvas'); c.width = 480 * across; c.height = 300 * Math.ceil(cells.length / across); const g = c.getContext('2d')
-  for (let i = 0; i < cells.length; i++) { const im = new Image(); im.src = window.look(cells[i][4] || style, ...cells[i]); await im.decode(); const x = i % across * 480, y = Math.floor(i / across) * 300; g.drawImage(im, x, y); g.fillStyle = '#fff'; g.font = '18px Arial'; g.fillText((cells[i][4] || style) + ' ' + cells[i][0] + '=' + cells[i][1], x + 8, y + 20) }
+  for (let i = 0; i < cells.length; i++) { const im = new Image(); im.src = window.look(cells[i][4] || style, ...cells[i].slice(0, 4)); await im.decode(); const x = i % across * 480, y = Math.floor(i / across) * 300; g.drawImage(im, x, y); g.fillStyle = '#fff'; g.font = '18px Arial'; g.fillText((cells[i][4] || style) + ' ' + cells[i][0] + '=' + cells[i][1], x + 8, y + 20) }
   return c.toDataURL('image/jpeg', .86)
 }

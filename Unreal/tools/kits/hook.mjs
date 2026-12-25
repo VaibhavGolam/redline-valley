@@ -1,12 +1,27 @@
 // Puts the car-specific parts in place of the web game's shared ones, only inside the exporter's bundle.
 // The files in Web/ are read, never written.
 import fs from 'node:fs'
+import {NEW, ROOFED, CREAM, PRICES, FORGE, FORGE_HELP} from './newcars.mjs'
 const read = p => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n')
 export function swap(text, pairs) { for (const [a, b] of pairs) { if (!text.includes(a)) throw new Error('web source changed near: ' + a.slice(0, 60)); text = text.replace(a, () => b) } return text }
 // Replaces everything from `a` up to `b`.
 const span = (text, a, b, put) => { const i = text.indexOf(a), j = text.indexOf(b, i); if (i < 0 || j < 0) throw new Error('web source changed near: ' + a); return text.slice(0, i) + put + text.slice(j) }
 
+// The cars of 0.12 join the web game's own tables here.
+const list = ids => ids.map(id => `'${id}'`).join(',')
+const roofed = ["['chimni','gadh','pravas'].includes(id)", `['chimni','gadh','pravas',${list(ROOFED)}].includes(id)`]
+export const openGarage = names => a => ({loader: 'js', contents: swap(read(a.path), [["tall=['chimni','gadh','pravas'].includes(id)", "tall=['chimni','gadh','pravas'," + list(ROOFED) + "].includes(id)"]]) + `\nexport {${names}}\n`})
+
 export const kits = {name: 'kits', setup(b) {
+  b.onLoad({filter: /Web.fleet\.mjs$/}, a => ({loader: 'js', contents: read(a.path) + `\nObject.assign(fleet, ${JSON.stringify(NEW)})\n`}))
+  b.onLoad({filter: /Web.Street.wallet\.mjs$/}, a => ({loader: 'js', contents: read(a.path) + `\nObject.assign(prices, ${JSON.stringify(PRICES)})\n`}))
+  b.onLoad({filter: /Web.cabin\.mjs$/}, a => ({loader: 'js', contents: swap(read(a.path), [["rows:id==='vayu'?0:", "rows:id==='vayu'||id==='phantom'?0:id==='raigad'?2:"], roofed])}))
+  b.onLoad({filter: /Web.forge\.mjs$/}, a => ({loader: 'js', contents: swap(read(a.path), [
+    ["['pravas','chimni','taxi'].includes(id)", `['pravas','chimni','taxi',${list(CREAM)}].includes(id)`], roofed, ["id==='bijli'||id==='vayu'?dark:roofPaint", "id==='bijli'||id==='vayu'||id==='phantom'?dark:roofPaint"],
+    ["line(id==='rudra'||id==='taxi'||id==='pravas'?chrome", "line(['rudra','taxi','pravas','heritage','malvan','thunder'].includes(id)?chrome"],
+    ["const lip=c.heavy&&id!=='pravas'", "const lip=c.heavy&&id!=='pravas'&&id!=='heritage'"], ["id==='rudra'||id==='bhaar'||id==='pravas'||id==='taxi'?.075", "['rudra','bhaar','pravas','taxi','thunder','heritage','raigad','malvan'].includes(id)?.075"],
+    ["plate[1],id==='gadh'?.2:.02", "plate[1],id==='gadh'?.2:['thunder','raigad','malvan','heritage'].includes(id)?.075:.02"],
+    [' ;({\n  vayu(){', FORGE_HELP + ' ;({\n' + FORGE + '  vayu(){']])}))
   b.onLoad({filter: /Web.accessories\.mjs$/}, a => {
     let t = read(a.path)
     t = swap(t, [["import {mechanics} from './mechanics.mjs'", "import {mechanics} from './mechanics.mjs'\nimport {kit} from '../Unreal/tools/kits/catalogue.mjs'"]])
@@ -26,5 +41,5 @@ export const kits = {name: 'kits', setup(b) {
     ["import {combine} from './workshop.mjs'", "import {combine} from './workshop.mjs'\nimport {ENGINE} from '../Unreal/tools/kits/catalogue.mjs'"],
     [' const cylinder=(p,m', ' const [CYL,NAME,HUES]=ENGINE[id],covers=HUES.map(c=>solid(c,.35,.34))\n const cylinder=(p,m'],
     ['const p=group(well),finish=[alloy,blue,scarlet,gold][stage]', 'const p=group(well),finish=covers[stage]'], ['const p=group(well),finish=[alloy,blue,scarlet,gold][stage]', 'const p=group(well),finish=covers[stage]'],
-    ["length=id==='hatch'?.419:.538", 'length=[0,0,0,.36,.419,.48,.538,.56,.58][CYL]'], ["n=id==='hatch'?4:6", 'n=CYL>4?CYL/2:CYL'], ["'RV • ELECTRIC'", 'NAME'], ["'RV • STOCK'", 'NAME']])}))
+    ["length=id==='hatch'?.419:.538", 'length=[0,0,.3,.36,.419,.48,.538,.56,.58][CYL]'], ["n=id==='hatch'?4:6", 'n=CYL>4?CYL/2:CYL'], ["'RV • ELECTRIC'", 'NAME'], ["'RV • STOCK'", 'NAME']])}))
 }}

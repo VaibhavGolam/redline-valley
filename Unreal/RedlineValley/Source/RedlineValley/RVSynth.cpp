@@ -143,8 +143,10 @@ void FRVSynth::Pop(float Force)
 	Burst(.004, .5 * Force, 3900, 1500, .03, .7);
 }
 
-void FRVSynth::Aim(const FRVCarState& P, const FRVCarSpec& Car, bool bInside, double Dt)
+void FRVSynth::Aim(const FRVCarState& P, const FRVCarSpec& Shell, bool bInside, double Dt)
 {
+	// A swapped engine brings its own voice.
+	const FRVCarSpec& Car = RVSwap::Engine(Shell, P.Tune.Swap);
 	Prepare();
 	static const double Tails[6][4] = {{580, 1, 1, 1}, {424, 1.2, 1.43, 1.26}, {685, 1.13, 1.12, 1.13}, {810, 1.43, 1.18, 1.55}, {1050, 1.56, .94, 1.72}, {352, .64, 1.15, .51}};
 	const FString& Kind = Car.Voice;

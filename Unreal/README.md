@@ -1,8 +1,28 @@
 # Redline Valley: Unreal Engine 5 version
 
-The Windows version of the browser game (ported from V28). It covers **eight ghats**, each up and down, with 15 cars, a garage, twelve rival drivers and a car radio.
+The Windows version of the browser game (ported from V28). It covers **eight ghats**, each up and down, with 25 cars, a garage, twelve rival drivers and a car radio.
 
 To play, open `Unreal/Build/Windows/RedlineValley.exe`. Keep the whole `Windows` folder together; the .exe needs the files beside it.
+
+## 0.12.0 Vehicle Expansion
+
+- **Ten new cars** in `tools/kits/newcars.mjs` (shapes) and `newsets.mjs` (their garage parts), added to the web game's fleet at export time by `hook.mjs`. The browser game is not changed.
+- `RVTuning` lists the engine swaps and every garage row of this version: name, limits, help, price and the garage it needs. The values sit in `FRVBuild::More` and `FRVBuild::Vinyl`; `FRVTune` turns them into factors. With nothing changed, every factor is exactly neutral.
+- `RVDrive` knows front-, rear- and all-wheel drive (`FRVCarSpec::Drive`), the player's gears, swapped engines, the differential and the alignment. `-rvtrace` drives every car by its rear wheels, so it can be compared with earlier versions: the 15 older cars came out the same as in 0.11.0 to the last digit.
+- `RVVinyl` draws a car's design onto one sheet (left side, right side, top), and `M_RV_Paint` lays it over the body (`VINYL` in `setup_content.py`). Both use the same measurements. Cars without a design have no sheet.
+- `RVDriver` turns the wheel 270 degrees at most. Each hand stays on its own half of the rim and slides back for a new hold.
+- The state bus in `tools/traffic-models.mjs` is new, modelled after photographs of the red Konkan depot buses: open window bays with sliding sashes, seats and passengers inside. It carries invented names and number plates. `-rvmeet=bus` (or another traffic name) stands one ahead of the car in each lane, and `export-traffic.mjs --look bus` draws it without the game.
+- The network version is 5: 0.11 and 0.12 cannot race each other. Saves from older versions open unchanged.
+- The self-check of 0.11 below also covers all of this.
+
+## 0.11.0 Career and Economy
+
+- Two modes, switched on the title screen. **Sandbox** is the old game, with everything free, and stays in `profile.json`. **Career** has its own money, cars, parts, wear and records in `profile-career.json` beside it, with its own ghosts. Settings, name and clothes are shared.
+- `RVCareer` holds the rules and numbers: prices, pay, levels, garages, sponsors, the daily challenge and used cars (both worked out from the date, so there is no server), special parts and liveries. `FRVProfile` in `RVFleet` buys, sells, repairs and saves. `RVCarCareer` pays out drives and runs the Career screen.
+- Wear is booked once per drive. Body damage and dents carry over up to 60%; engine wear costs up to 14% of the power. Friend races neither use nor add wear.
+- Liveries are drawn by number in `M_RV_Paint` (`LIVERY` in `setup_content.py`), in the order of `RVLivery::List()`.
+- The network version is 4: 0.10 and 0.11 cannot race each other.
+- Self-check: `-rv011test=ABSOLUTE_REPORT_PATH -save=UNUSED_PROFILE_PATH -unattended -nosound`. `-career` and `-sandbox` choose the mode, `-rvday=N` the day, `-rvpay` pays the test driver.
 
 ## 0.10.0 Racing and Driving Overhaul
 
@@ -16,15 +36,15 @@ See [the player guide](./READ%20ME%20FIRST.txt) for the controls. The Race and W
 
 ## What's in it
 - **Eight ghats, 16 routes**: Amboli, Kumbharli, Varandha, Karul, Bhuibawada, Gaganbawada, Tamhini and Amba, each uphill and downhill. *Road* on the title screen chooses one.
-- **Ghat Legends**: a board of twelve rivals, each with a car, parts, driving style and home road of their own. Beat one there to take their place; you can challenge up to three places above your own. A short scene introduces each race (Enter skips it), the rival talks to you on the way up, and the first win brings a **special part** of theirs: twelve in all, fitted in the garage under *Power > Won part*, one at a time on any car. The places, lines and looks are in `RVLegends.cpp`, the parts in `RVFleet.cpp`.
+- **Ghat Legends**: a board of twelve rivals, each with a car, parts, driving style and home road of their own. Beat one there to take their place; you can challenge up to three places above your own. A short scene introduces each race (Enter skips it), the rival talks to you on the way up, and the first win brings a **special part** of theirs: twelve in all, fitted in the garage under *Power > Special part*, one at a time on any car. The places, lines and looks are in `RVLegends.cpp`, the parts in `RVFleet.cpp`.
 - **Road hazards**: landslides, fallen trees, waterfalls that run over the road, potholes and cows in the lane, 27 or so on a ghat. A sign warns of each one and says which side is free. They come in two sets that take turns from drive to drive; traffic and rivals go around them. Settings > Game turns them off.
 - **Car radio**: seven stations (Valley Pulse, Coast FM, Night Run, Apex FM, Konkan Beats, Redline Rock, Bass District). The game composes and plays the music itself, so there are no recordings and no licences.
 - **Fire from the exhaust**: with a better engine, turbo, gearbox or exhaust, the pipes pop and flame on gear changes and when you lift off. The electric Bijli has none.
 - **Road and terrain**, built when the level loads from the web game's data: the road from OpenStreetMap, the hills from SRTM. The game adds painted asphalt, stone retaining walls on the hill side, steel rails on the valley side, bend boards, kilometre stones and a finish gantry.
 - **Forest**: about 434,000 trees, plants, grass clumps and rocks from scanned Poly Haven models.
-- **15 cars** from V28 (all but the motorcycle), each with its cockpit, moving steering wheel and dials, driver and working mirrors. Every car and part is free for now. The Skynix has a new interior modelled in Blender; the others keep the earlier one.
+- **25 cars**, 15 from V28 (all but the motorcycle) and ten made for this version, each with its cockpit, moving steering wheel and dials, driver and working mirrors. In Sandbox every car and part is free; in Career they are bought. The Skynix has a new interior modelled in Blender; the others keep the earlier one.
 - **Garage**: paint, wheels, wings, skirts, bumpers, lamps, exhausts, seats, dashboard ornament, number plate, engine, turbo, gearbox, suspension and brakes. Every car has **its own set**, with its own names: six wheels, five wings or roof and tail parts, four sills, five exhausts (none on the electric Bijli), three front and three rear parts, and its own engine covers. The taxi has a marigold garland and a luggage rack, the Gadh 4×4 a kangaroo bar and rock sliders, the Skynix neon blades. Parts change how the car looks, drives and sounds. The engine, turbo, gearbox, wheels, brakes and suspension move while you look at them.
-- **Drift scoring**: longer slides chain up to ×8, a crash loses them. The coin shop is finished but switched off (`FRVProfile::bShop` in `RVFleet`).
+- **Drift scoring**: longer slides chain up to ×8, a crash loses them. In Career drifts are paid.
 - **Race friends**: two to six players, each on their own PC, with no server or account (below).
 - **Traffic**: cars, buses, trucks, rickshaws, bikes and scooters both ways, up to 13 in each direction. They overtake, queue, move aside, sound the horn and use lights at night, and hitting one does damage. Settings has Off, Light, Normal and Busy. It is off in friend races.
 - **Roadside life**: twelve lay-bys with tea stalls, viewpoints, parked vehicles and people; walkers, cows, dogs, langurs and kites.
@@ -59,7 +79,7 @@ See [the player guide](./READ%20ME%20FIRST.txt) for the controls. The Race and W
 
 In menus: W / S to choose, A / D to change, Enter to select. In the garage: Q / E change section, C shows the whole car, F goes back to factory parts, Space revs, drag with the mouse to look around, Enter buys and fits, Esc leaves without buying.
 
-Coins, cars, parts and records are saved in `%LOCALAPPDATA%\RedlineValley\profile.json`, so a new version of the game keeps them.
+Progress is saved in `%LOCALAPPDATA%\RedlineValley` (`profile.json`, and `profile-career.json` for Career), so a new version of the game keeps them.
 
 ## Racing friends
 All players need the same version of the game. Title menu, **Race friends**:
@@ -74,7 +94,7 @@ If Windows asks about the network, choose Allow. The games send UDP straight to 
 ## Graphics budget
 Aimed at a laptop RTX 3050 with 4 GB at 1080p. Lumen, ray tracing, Nanite, virtual shadow maps and volumetric clouds are off. The **Graphics** row in the menus has Low, Medium, High and Ultra; the first run picks Medium on cards under 5 GB and High above. While driving, the game lowers its internal resolution by itself when the frame rate drops.
 
-Packaged 0.9.0, 1080p, RTX 4050 Laptop (average / slowest 1%): Medium 146 / 112 and High 114 / 99 with normal traffic and hazards, Medium 126 / 71 in a six-car race. Packaged 0.8.0, 1080p, RTX 4050 Laptop, Amboli from km 1.5 in the Skynix with normal traffic (average / slowest 1%, frames a second): Medium 149 / 128, High 114 / 101, with about 1.1 to 1.3 GB of video memory for the whole PC and 2 GB of RAM. Earlier, packaged 0.7.0, 1080p, RTX 4050 Laptop, from km 1.5 in the Skynix with normal traffic (average / slowest 1%, frames a second): Low 184 / 111, Medium 138 to 148 / 65 to 108, High 119 / 96 to 101. The slowest-1% figure moves with what else the PC is doing. Measured in 0.6.0 only: Ultra 66 / 60; Medium in a monsoon from the cockpit 98 / 75, and at night with busy traffic 124 / 105. About 1.1 to 1.5 GB of video memory for the whole PC and 2 GB of RAM. A laptop RTX 3050 has not been measured.
+Packaged 0.12.0, 1080p Medium, RTX 4050 Laptop, normal traffic (average / slowest 1%): cockpit 151 / 116, outside 148 / 129; 0.11.0 gave 151 / 118 and 148 / 130. Packaged 0.9.0, 1080p, RTX 4050 Laptop (average / slowest 1%): Medium 146 / 112 and High 114 / 99 with normal traffic and hazards, Medium 126 / 71 in a six-car race. Packaged 0.8.0, 1080p, RTX 4050 Laptop, Amboli from km 1.5 in the Skynix with normal traffic (average / slowest 1%, frames a second): Medium 149 / 128, High 114 / 101, with about 1.1 to 1.3 GB of video memory for the whole PC and 2 GB of RAM. Earlier, packaged 0.7.0, 1080p, RTX 4050 Laptop, from km 1.5 in the Skynix with normal traffic (average / slowest 1%, frames a second): Low 184 / 111, Medium 138 to 148 / 65 to 108, High 119 / 96 to 101. The slowest-1% figure moves with what else the PC is doing. Measured in 0.6.0 only: Ultra 66 / 60; Medium in a monsoon from the cockpit 98 / 75, and at night with busy traffic 124 / 105. About 1.1 to 1.5 GB of video memory for the whole PC and 2 GB of RAM. A laptop RTX 3050 has not been measured.
 
 ## DLSS
 NVIDIA has only a beta plugin for Unreal 5.9, which it says is not for shipping. It was tried in a separate copy, not in this project. With the plugin in `RedlineValley/Plugins` (DLSS and StreamlineNGXCommon) and enabled in the .uproject, Settings > Video > Upscaling shows DLSS on RTX cards; without it nothing changes.
@@ -98,6 +118,7 @@ To save disk space you can delete `RedlineValley/Intermediate`, `RedlineValley/S
   - `RVCar`: cameras, input, sound and game flow; `RVCarGarage`: changing cars, the garage, coins and drift scoring
   - `RVCarModel`: loads an exported `.rvc` car and dresses it in the fitted parts
   - `RVLink`: the connection between the games; `RVRival`: another player's or a legend's car; `RVCarLobby`: lobby, start and contact
+  - `RVTuning`, `RVVinyl`: engine swaps, set-up and the player's own designs; `RVCareer`, `RVCarCareer`: money, dealers and repairs
   - `RVDriver`, `RVFigure`: what the driver does, and the body and clothes; `RVSettings`: the settings list
   - `RVFleet`: car and part lists, prices, and the saved profile
   - `RVSynth`: engine sound (port of `engine.mjs`)

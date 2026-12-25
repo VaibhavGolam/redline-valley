@@ -27,9 +27,10 @@ class ARVTraffic;
 class UFont;
 
 UENUM()
-enum class ERVScreen : uint8 { Title, Driving, Paused, Finished, Garage, Settings, Wardrobe, Lobby, Roads, Legends };
+enum class ERVScreen : uint8 { Title, Driving, Paused, Finished, Garage, Settings, Wardrobe, Lobby, Roads, Legends, Career };
 
-enum class ERVRow : uint8 { Start, Friends, Car, Garage, Driver, Settings, Quit, Resume, Restart, Menu, Option, Defaults, Back, Part, Look, Shuffle, Keep, Host, Join, Code, Ready, Leave, Nearby, Paste, Name, Road, Ghat, Board, Legend, Replay };
+enum class ERVRow : uint8 { Start, Friends, Car, Garage, Driver, Settings, Quit, Resume, Restart, Menu, Option, Defaults, Back, Part, Look, Shuffle, Keep, Host, Join, Code, Ready, Leave, Nearby, Paste, Name, Road, Ghat, Board, Legend, Replay,
+	Mode, Career, Daily, Contract, Condition, Info, NewCar, UsedCar, Repair, Service, FixAll, Grow, Sell, Special, Paintwork };
 struct FRVMenuRow
 {
 	ERVRow Id;
@@ -105,7 +106,7 @@ public:
 	void SetView(int32 Mode);
 	// Lists of rows: the menus, settings, garage, wardrobe and lobby all work the same way.
 	TArray<FString> TabNames() const;
-	int32 TabNow() const { return Screen == ERVScreen::Garage ? GarageTab : Screen == ERVScreen::Settings ? SettingsTab : Screen == ERVScreen::Wardrobe ? LookTab : 0; }
+	int32 TabNow() const { return Screen == ERVScreen::Garage ? GarageTab : Screen == ERVScreen::Settings ? SettingsTab : Screen == ERVScreen::Wardrobe ? LookTab : Screen == ERVScreen::Career ? CareerTab : 0; }
 	int32 RowNow() const { return Screen == ERVScreen::Garage ? GarageRow : MenuIndex; }
 	TArray<FRVHit> Hits; // in pixels, filled by the HUD
 	FVector2D Pointer() const { return MouseWas; }
@@ -130,7 +131,15 @@ public:
 	FRVProfile Profile;
 	FRVScore Score;
 	int32 Earned = 0; // on this drive
+	// Career (RVCarCareer.cpp).
+	TArray<FRVPay> Slip;      // what this drive has paid
+	int32 EarnedRep = 0, LevelUp = 0, CareerTab = 0;
+	int32 CleanRun = 0, DriftSum = 0; // clean kilometres in a row and drift points of this drive
+	bool Pays() const;
+	bool bDeal = false;       // the car on show belongs to the dealer
+	FRVWear DealWear;
 	int32 GarageTab = 0, GarageRow = 0;
+	int32 VinylLayer = 0;     // the one being changed
 	bool bTyping = false;
 	FRVBuild Draft; // what is being tried on
 	const FRVCarSpec& Spec() const { return FRVFleet::Get().Car(CarIndex); }
@@ -155,7 +164,7 @@ public:
 	const TCHAR* Taunted = nullptr; double TauntAt = -99;
 	int32 Place() const;            // the player's own, 13 for a newcomer
 	bool MayRace(int32 Legend) const;
-	bool OnTitle() const { return Screen == ERVScreen::Title || Screen == ERVScreen::Lobby || Screen == ERVScreen::Roads || Screen == ERVScreen::Legends || (Screen == ERVScreen::Settings && Behind == ERVScreen::Title); }
+	bool OnTitle() const { return Screen == ERVScreen::Title || Screen == ERVScreen::Lobby || Screen == ERVScreen::Roads || Screen == ERVScreen::Legends || Screen == ERVScreen::Career || (Screen == ERVScreen::Settings && Behind == ERVScreen::Title); }
 	ARVTraffic* Traffic() const;
 	double PitRest = 0; bool bInWater = false; // hazards
 	int32 HazardSet = 1;
@@ -279,6 +288,7 @@ private:
 	void PickTab(int32 I);
 	void PickRow(int32 I);
 	void StepPart(int32 Row, int32 Step);
+	void SetPart(int32 Row, int32 Value);
 	void OpenSettings();
 	void CloseSettings();
 	void OpenWardrobe();
@@ -363,7 +373,8 @@ private:
 	UPROPERTY() TObjectPtr<UTextureRenderTarget2D> PlateView;
 	UPROPERTY() TObjectPtr<UFont> PlateFont;
 	TSharedPtr<const struct FCompositeFont> PlateFace;
-	int32 PlateDraws = 0, CoinsBefore = 0;
+	UPROPERTY() TObjectPtr<UTextureRenderTarget2D> VinylView;
+	int32 PlateDraws = 0;
 	bool bLiveLens = false, bWholeCar = false, bSlide = false;
 	FString View, Typed;
 	TArray<double> From, To, Pose;
@@ -372,12 +383,11 @@ private:
 	static double TitleS();
 	static double WideFov(double VerticalDeg);
 	FRVCarParts PartList() const;
-	void LoadCar(int32 Index);
+	void LoadCar(int32 Index, const FRVBuild* With = nullptr);
 	void DressCar(const FRVBuild& Build);
 	FColor* BeamColour(const FRVBuild& Build) const;
 	void DrawPlate();
 	void PickCar(int32 Step);
-	void BuyCar();
 	int32 ActiveRow() const;
 	void OpenGarage();
 	void CloseGarage(bool bFit);
@@ -390,7 +400,27 @@ private:
 	double Fit = 1, RotorTurn = 0; // the swap of a part, 0..1
 	bool bSwapping = false;
 	int32 FitRow = -1;
-	int32 Earn(double Amount);
+	int32 Earn(double Amount, const FString& Label);
+	void Gain(int32 Rep);
+	void Work(RVCareer::EGoal Goal, double Amount);
+	void JudgeDaily(bool bOver);
+	void Wound();
+	void OpenBooks();
+	void BookDrive();
+	void PayFinish(bool bRecord);
+	void SwitchMode();
+	static TArray<FString> CareerTabs();
+	void OpenCareer(int32 Tab = 0);
+	void LeaveCareer();
+	void ShowOwn();
+	void ShowDeal();
+	bool Sure(const FString& Key, const FString& Question);
+	bool Afford(int32 Price);
+	TArray<FRVMenuRow> CareerRows() const;
+	void ChooseCareer(const FRVMenuRow& Row, int32 Step);
+	bool bBooksOpen = false, bTestPay = false;
+	double BookFrom = 0, StartDamage = 0, DealSince = 0, SureUntil = 0;
+	FString DealSeen, DealWant, SureOf;
 	void UpdateScore(double Dt, bool bCrash);
 	void SetUp();
 	void ChooseMenu(int32 Step = 0);

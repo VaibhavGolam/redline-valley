@@ -86,14 +86,17 @@ float ARVEffects::Run(int32 Slot, const FRVCarState& P, const FRVCarModel& Model
 	const FVector Moving = Forward * P.V * 100 - Right * P.Lat * 100;
 	const double Slide = FMath::Clamp((P.Slip - .12) * 3.2, 0.0, 1.0) * FMath::Clamp((Speed - 3) / 6, 0.0, 1.0);
 	const double Locked = P.bHandbrake ? FMath::Clamp((Speed - 2) / 7, 0.0, 1.0) : 0;
-	const double Rear = FMath::Max3(Slide, Locked, FMath::Max(P.Burn, FMath::Clamp((P.WheelSlip - .25) * 1.2, 0.0, .8)));
+	// The driven wheels spin; which they are depends on the car.
+	const int32 Way = RVDrive::Layout(P.Car, P.Tune);
+	const double Spun = FMath::Max(P.Burn, FMath::Clamp((P.WheelSlip - .25) * 1.2, 0.0, .8));
+	const double Rear = FMath::Max3(Slide, Locked, Way == 1 ? 0 : Spun), Front = Way == 2 ? 0 : Spun, Most = FMath::Max(Rear, Front);
 	const double Dry = 1 - .9 * FMath::Min(1.0, P.Wet * 1.4);
 	const bool bOff = FMath::Abs(P.Side) > 4.7;
 	for (int32 i = 0; i < 4 && i < Model.Wheels.Num(); ++i)
 	{
 		const FVector Hub = Model.Wheels[i].Position;
 		const bool bRear = Hub.X < 0;
-		const double Grip = bRear ? Rear : Slide * .55;
+		const double Grip = bRear ? Rear : FMath::Max(Slide * .55, Front);
 		// The road is raised a little in the middle, more than the car's own height knows of.
 		const double Crown = 3.5 * FMath::Max(0.0, 1 - FMath::Abs(P.Side + Hub.Y / 100 * FMath::Cos(P.Yaw)) / 4.9);
 		const FVector At = Ground.TransformPosition(FVector(Hub.X, Hub.Y, 2.4 + Crown));
@@ -114,17 +117,18 @@ float ARVEffects::Run(int32 Slot, const FRVCarState& P, const FRVCarModel& Model
 		}
 		else C.bDown[i] = false;
 	}
-	C.Owed = Rear > .16 && !bOff ? C.Owed + Dt * Rear * Dry * 58 : 0;
+	C.Owed = Most > .16 && !bOff ? C.Owed + Dt * Most * Dry * 58 : 0;
 	while (C.Owed > 1)
 	{
 		C.Owed -= 1;
 		const int32 W = 2 + int32(Dice.FRand() * 2) % 2;
 		int32 Which = -1, Seen = 0;
-		for (int32 i = 0; i < 4 && i < Model.Wheels.Num(); ++i) if (Model.Wheels[i].Position.X < 0 && Seen++ == W - 2) Which = i;
+		const bool bAhead = Front > .16 && Dice.FRand() * (Front + Rear) < Front;
+		for (int32 i = 0; i < 4 && i < Model.Wheels.Num(); ++i) if (Model.Wheels[i].Position.X < 0 != bAhead && Seen++ == W - 2) Which = i;
 		if (Which < 0) break;
 		const FVector Hub = Model.Wheels[Which].Position;
 		const FVector At = Ground.TransformPosition(FVector(Hub.X - 22, Hub.Y + Dice.FRandRange(-9, 9), 14)) - Moving * Dt * Dice.FRand();
-		Puff(At, Moving * .16 + Right * Dice.FRandRange(-60, 60) + FVector(0, 0, Dice.FRandRange(35, 95)) - Forward * (P.Burn * 130), Dice.FRandRange(.9f, 1.9f), 24, float(105 + 110 * Rear), float((.16 + .3 * Rear) * Dry), FLinearColor(1, 1, 1));
+		Puff(At, Moving * .16 + Right * Dice.FRandRange(-60, 60) + FVector(0, 0, Dice.FRandRange(35, 95)) - Forward * (P.Burn * 130), Dice.FRandRange(.9f, 1.9f), 24, float(105 + 110 * Most), float((.16 + .3 * Most) * Dry), FLinearColor(1, 1, 1));
 	}
 	// Red dust off the verge.
 	C.Dust = bOff && Speed > 5 ? C.Dust + Dt * FMath::Min(1.0, Speed / 16) * 30 * Dry : 0;

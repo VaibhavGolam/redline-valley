@@ -111,6 +111,7 @@ bool FRVCarModel::Load(const FString& Style, UObject* Outer, const FRVCarParts& 
 {
 	Wheels.Reset(); Images.Reset(); Pictures.Reset(); Dials.Reset(); Pieces.Reset(); Worn.Reset(); Spots.Reset(); Tips.Reset();
 	for (TArray<FTransform>& R : Rotors) R.Reset();
+	OwnEngine.Reset(); InBay = 0;
 	FFile F;
 	if (!F.Open(Style, OutError)) return false;
 	const FObj& Root = F.Root;
@@ -148,6 +149,10 @@ bool FRVCarModel::Load(const FString& Style, UObject* Outer, const FRVCarParts& 
 	Outside.Lean = Seat->GetNumberField(TEXT("lean")); Outside.Curl = Outside.Lean * .45; Outside.Floor = Seat->GetNumberField(TEXT("low"));
 	Outside.Elbow = .55; Outside.Tilt = .36; Outside.Radius = .172;
 	ReadParts({F}, Outer);
+	// Half length, half width and height of the painted shell.
+	FBox Shell(ForceInit);
+	if (const TArray<FPiece>* List = Pieces.Find(TEXT("body"))) for (const FPiece& Q : *List) if (Q.Kind == TEXT("paint") && Q.When.Num() == 0) for (const FVector& V : Q.At.V) Shell += V;
+	BodySize = Shell.IsValid ? FVector(FMath::Max(Shell.Max.X, -Shell.Min.X), Shell.Max.Y, Shell.Max.Z) : FVector(200, 85, 140);
 	return true;
 }
 
@@ -166,8 +171,54 @@ bool FRVCarModel::LoadWorks(UObject* Outer)
 	return true;
 }
 
-void FRVCarModel::Dress(const FRVBuild& Build, UObject* Outer, const FRVCarParts& Parts, UTexture* Plate)
+// Stands the engine of another car in this bay: in the same place, and small enough to fit.
+void FRVCarModel::SwapEngine(int32 Swap, UObject* Outer)
 {
+	if (Swap == InBay || !Pieces.Contains(TEXT("motor"))) return;
+	static const TCHAR* Names[] = {TEXT("motor"), TEXT("blower"), TEXT("rotor"), TEXT("rotor2")};
+	if (InBay == 0) { OwnEngine.Reset(); for (const TCHAR* N : Names) if (const TArray<FPiece>* P = Pieces.Find(N)) OwnEngine.Add(N, *P); for (int32 i = 0; i < 3; ++i) OwnRotors[i] = Rotors[i]; }
+	InBay = Swap;
+	for (const TCHAR* N : Names) { Worn.Remove(N); if (const TArray<FPiece>* P = OwnEngine.Find(N)) Pieces.Add(N, *P); else Pieces.Remove(N); }
+	for (int32 i = 0; i < 3; ++i) Rotors[i] = OwnRotors[i];
+	if (!RVSwap::List().IsValidIndex(Swap - 1)) return;
+	FFile F;
+	FString Error;
+	// Cars share their engine files; the car says which one is its own.
+	FString Theirs0;
+	{ FFile Donor; if (Donor.Open(RVSwap::List()[Swap - 1].Donor, Error)) Theirs0 = Donor.Root->GetStringField(TEXT("works")); }
+	if (!F.Open(Theirs0, Error)) { UE_LOG(LogTemp, Warning, TEXT("Redline: %s"), *Error); return; }
+	TMap<FString, TArray<FPiece>> Rest = MoveTemp(Pieces);
+	Pieces.Reset();
+	ReadParts({F}, Outer);
+	TMap<FString, TArray<FPiece>> Theirs = MoveTemp(Pieces);
+	Pieces = MoveTemp(Rest);
+	auto Around = [](const TArray<FPiece>* List) { FBox B(ForceInit); if (List) for (const FPiece& Q : *List) { bool bPlain = true; for (const auto& W : Q.When) bPlain &= (W.Value & 1) != 0; if (bPlain) for (const FVector& V : Q.At.V) B += V; } return B; };
+	const FBox Mine = Around(OwnEngine.Find(TEXT("motor"))), Other = Around(Theirs.Find(TEXT("motor")));
+	if (!Mine.IsValid || !Other.IsValid) return;
+	const FVector A = Mine.GetSize(), B = Other.GetSize();
+	const double Fit = FMath::Min(1.0, 1.1 * FMath::Min3(A.X / FMath::Max(1.0, B.X), A.Y / FMath::Max(1.0, B.Y), A.Z / FMath::Max(1.0, B.Z)));
+	const FVector From(Other.GetCenter().X, Other.GetCenter().Y, Other.Min.Z), To(Mine.GetCenter().X, Mine.GetCenter().Y, Mine.Min.Z);
+	for (const TCHAR* N : Names)
+	{
+		TArray<FPiece>* P = Theirs.Find(N);
+		if (!P) { Pieces.Remove(N); continue; }
+		// The turbo wheels turn about their own middle; their place is in Rotors.
+		const bool bWheel = FCString::Strncmp(N, TEXT("rotor"), 5) == 0;
+		for (FPiece& Q : *P) for (FVector& V : Q.At.V) V = bWheel ? V * Fit : (V - From) * Fit + To;
+		Pieces.Add(N, MoveTemp(*P));
+	}
+	for (int32 i = 0; i < 3; ++i) Rotors[i].Reset();
+	for (const auto& R : F.Root->GetArrayField(TEXT("rotors")))
+	{
+		const int32 V = int32(R->AsObject()->GetNumberField(TEXT("when")));
+		if (V >= 0 && V < 3) for (const auto& At : R->AsObject()->GetArrayField(TEXT("at"))) { FTransform T = Placed(At->AsArray()); T.SetLocation((T.GetLocation() - From) * Fit + To); Rotors[V].Add(T); }
+	}
+}
+
+void FRVCarModel::Dress(const FRVBuild& Build, UObject* Outer, const FRVCarParts& Parts, UTexture* Plate, UTexture* Sheet)
+{
+	SwapEngine(RVRow::Get(Build, RVPart::Swap), Outer);
+	const bool bSheet = Sheet && Build.Vinyls() > 0, bHadSheet = Last.Vinyls() > 0;
 	FWorn* Dressing = nullptr;
 	auto Make = [&](UMaterialInterface* Parent, const FLinearColor& Tint, float Metal, float Rough, const FLinearColor& Emit)
 	{
@@ -225,7 +276,7 @@ void FRVCarModel::Dress(const FRVBuild& Build, UObject* Outer, const FRVCarParts
 		{
 			auto Moved = [&](int32 Row) { return (Row == RVPart::RimTint && Build.Gift != Last.Gift) || (Row < RVPart::Plate && Build.Part[Row] != Last.Part[Row]); };
 			bool bTouched = false;
-			for (const FPiece& Q : *List) { for (const auto& W : Q.When) bTouched |= Moved(W.Key); for (const auto& W : Q.Tints) bTouched |= Moved(W.Key); }
+			for (const FPiece& Q : *List) { for (const auto& W : Q.When) bTouched |= Moved(W.Key); for (const auto& W : Q.Tints) bTouched |= Moved(W.Key); bTouched |= Q.Kind == TEXT("paint") && (Build.Livery != Last.Livery || bSheet != bHadSheet); }
 			if (!bTouched) return;
 		}
 		Dressing = &Worn.Add(Name, FWorn());
@@ -269,7 +320,23 @@ void FRVCarModel::Dress(const FRVBuild& Build, UObject* Outer, const FRVCarParts
 				Mat->SetScalarParameterValue(TEXT("Opacity"), FMath::Clamp(Q.Opacity * 1.08f, .08f, .8f));
 			}
 			else if (Q.Kind == TEXT("glow")) Mat = Make(RVMaterials::Surface(), Look.Color, 0, Look.Rough, Look.Emit);
-			else if (Q.Kind == TEXT("paint")) Mat = Make(RVMaterials::Paint(), Look.Color * .84f, FMath::Clamp(Look.Metal, .19f, .53f), FMath::Clamp(Look.Rough, .16f, .29f), FLinearColor::Black);
+			else if (Q.Kind == TEXT("paint"))
+			{
+				Mat = Make(RVMaterials::Paint(), Look.Color * .84f, FMath::Clamp(Look.Metal, .19f, .53f), FMath::Clamp(Look.Rough, .16f, .29f), FLinearColor::Black);
+				if (bSheet || RVLivery::List().IsValidIndex(Build.Livery - 1))
+				{
+					// The pattern runs over the whole car, so a part with a place of its own says where that is.
+					const FRVLivery& L = RVLivery::List()[FMath::Max(0, Build.Livery - 1)];
+					if (bSheet) { Mat->SetScalarParameterValue(TEXT("VinylOn"), 1); Mat->SetTextureParameterValue(TEXT("Vinyl"), Sheet); }
+					const FTransform* At = Spots.Find(Name);
+					const FVector Off = At ? At->GetLocation() : FVector::ZeroVector;
+					Mat->SetScalarParameterValue(TEXT("Livery"), Build.Livery);
+					Mat->SetVectorParameterValue(TEXT("LiveryA"), RVLivery::Colour(L.A));
+					Mat->SetVectorParameterValue(TEXT("LiveryB"), RVLivery::Colour(L.B));
+					Mat->SetVectorParameterValue(TEXT("LiveryAt"), FLinearColor(Off.X, Off.Y, Off.Z, 0));
+					Mat->SetVectorParameterValue(TEXT("LiverySize"), FLinearColor(BodySize.X, BodySize.Y, BodySize.Z, 0));
+				}
+			}
 			else if (Q.Kind == TEXT("mirror"))
 			{
 				Mat = Make(RVMaterials::Surface(), FLinearColor(.8f, .82f, .85f), 1, .05f, FLinearColor::Black);

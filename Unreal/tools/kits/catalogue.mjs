@@ -4,11 +4,14 @@
 import * as T from 'three'
 import {curve} from '../../../Web/sculpt.mjs'
 import {shop} from './shop.mjs'
+import {ROOFED, NEW_ACCENT, NEW_ENGINE, NEW_TITLES, NEW_BARE} from './newcars.mjs'
+import {newSets} from './newsets.mjs'
 const {PI} = Math
 
-export const ACCENT = {sedan: 0x1f6fd0, e30: 0xc9a13b, skynix: 0xe0218a, hatch: 0xe5301f, suv: 0xe06a1b, vayu: 0x19c2c9, rudra: 0xd8202a, toofan: 0x0aa3a0, bijli: 0x38a8ff, chimni: 0xd23a2a, gadh: 0xd99a1c, bhaar: 0xf07a18, pravas: 0xf08a35, kaze: 0xff3b4a, taxi: 0xf4b414}
+export const ACCENT = {...NEW_ACCENT, sedan: 0x1f6fd0, e30: 0xc9a13b, skynix: 0xe0218a, hatch: 0xe5301f, suv: 0xe06a1b, vayu: 0x19c2c9, rudra: 0xd8202a, toofan: 0x0aa3a0, bijli: 0x38a8ff, chimni: 0xd23a2a, gadh: 0xd99a1c, bhaar: 0xf07a18, pravas: 0xf08a35, kaze: 0xff3b4a, taxi: 0xf4b414}
 // What is under the bonnet: cylinders, name on the cover, and the colour of the covers at each stage.
 export const ENGINE = {
+  ...NEW_ENGINE,
   sedan: [4, 'SEDAN 1.8', [0x79849a, 0x1f6fd0, 0x14356e, 0xbdc6d4]], e30: [6, 'CLASSIC SIX', [0x5b6068, 0x8a8f96, 0xb0382c, 0xc9a13b]], skynix: [6, 'SKYNIX R6', [0x2a3040, 0x1050e7, 0x7a2bd0, 0xe0218a]],
   hatch: [4, 'HATCH 16V', [0x3a3f47, 0xe99922, 0xe5301f, 0xf2f2ee]], suv: [6, 'SAHYADRI D6', [0x474d44, 0x5f6e4a, 0xe06a1b, 0xb5a27a]], vayu: [8, 'VAYU V8', [0x23262d, 0x19c2c9, 0xc7a23c, 0xf4f4f4]],
   rudra: [8, 'RUDRA 6.2', [0x1a1c20, 0xd8202a, 0xf07a18, 0xd7dbe0]], toofan: [6, 'TOOFAN RS', [0x3a3d42, 0x0aa3a0, 0xe1262f, 0xf2e8cc]], bijli: [6, 'BIJLI E-DRIVE', [0x79849a, 0x38a8ff, 0x7be0ff, 0xf5f7fa]],
@@ -16,6 +19,7 @@ export const ENGINE = {
   pravas: [4, 'PRAVAS 2.0', [0x8c9298, 0x145f66, 0xf08a35, 0xf5efdf]], kaze: [4, 'KAZE TWIN CAM', [0x23262d, 0xff3b4a, 0x15181f, 0xe8b423]], taxi: [4, 'PADMINI 1.1', [0x6d7278, 0xf4b414, 0x15171b, 0xbfa25a]]
 }
 export const TITLES = {
+  ...NEW_TITLES,
   suv: {2: 'Roof & tail'}, chimni: {2: 'Roof & tail'}, hatch: {2: 'Roof spoiler'}, gadh: {1: 'Wheels', 2: 'Roof & tail', 3: 'Rock sliders', 16: 'Front bar', 17: 'Rear bar'},
   bhaar: {2: 'Load bed', 3: 'Side steps', 16: 'Front guard', 17: 'Rear step'}, pravas: {2: 'Roof & tail'}, taxi: {2: 'Roof & boot', 16: 'Front trim', 17: 'Rear trim'}, bijli: {3: 'Aero sills'}
 }
@@ -39,7 +43,7 @@ export function kit(ctx, frame) {
   const lamps = (g, n, y, z, r = .07, w = .5, shell = black) => { for (let i = 0; i < n; i++) k.pod(g, n < 2 ? 0 : -w + 2 * w * i / (n - 1), y, z, r, bulbs, shell) }
   const lightbar = (g, y, z, w) => { box(g, black, 0, y, z, w, .07, .07); box(g, bulbs, 0, y, z + .037, w * .96, .045, .008); both(s => box(g, black, s * w * .46, y - .05, z - .01, .03, .08, .05)) }
   const roofFront = () => { let z = zr; for (let q = zr; q < zf; q += .04) { const y = body.top(.3, q, topY + .03); if (y > topY - .09) z = q } return z }
-  const ladder = (g, m, x = .46) => { const y1 = topY, z = y => (body.tail(x, y) ?? rear) - .055; both(s => tube(g, m, [0, .25, .5, .75, 1].map(t => { const y = (low + .5) + (y1 - low - .46) * t; return [x + s * .15, y, z(y)] }).concat([[x + s * .15, y1 + .03, z(y1 - .12) - .01], [x + s * .15, y1 + .07, z(y1 - .12) + .1], [x + s * .15, y1 + .02, z(y1 - .12) + .3]]), .013)); for (let i = 0; i < 5; i++) { const y = low + .6 + (y1 - low - .7) * i / 4; tube(g, m, [[x - .15, y, z(y)], [x, y, z(y)], [x + .15, y, z(y)]], .011) } }
+  const ladder = (g, m, x = .46) => { const y1 = topY, lip = ROOFED.includes(id) ? k.edgeRow().at(x)[1] : null, z = y => lip !== null && y > y1 - .16 ? lip - .035 : (body.tail(x, y) ?? rear) - .055; both(s => tube(g, m, [0, .25, .5, .75, 1].map(t => { const y = (low + .5) + (y1 - low - .46) * t; return [x + s * .15, y, z(y)] }).concat([[x + s * .15, y1 + .03, z(y1 - .12) - .01], [x + s * .15, y1 + .07, z(y1 - .12) + .1], [x + s * .15, y1 + .02, z(y1 - .12) + .3]]), .013)); for (let i = 0; i < 5; i++) { const y = low + .6 + (y1 - low - .7) * i / 4; tube(g, m, [[x - .15, y, z(y)], [x, y, z(y)], [x + .15, y, z(y)]], .011) } }
   const lampRow = (g, y, n, r, w, shell) => { for (let i = 0; i < n; i++) { const x = -w + 2 * w * i / (n - 1), z = (body.nose(x, y) ?? front) + r * .8; k.pod(g, x, y, z, r, bulbs, shell) } }
 
   // Two lamps each side, clear of the number plate.
@@ -177,14 +181,14 @@ export function kit(ctx, frame) {
     const y0 = low0[0][1]; for (let i = 0; i <= n; i++) pts.push([low0[i][0], Math.max(low0[i][1] + .01, y0 + .02 - .06 * (i / n))])
     const s = new T.Shape([...low0, ...pts.reverse()].map(([z, y]) => new T.Vector2(-z, y))), q = new T.ExtrudeGeometry(s, {depth: .012, bevelEnabled: false}); q.rotateY(PI / 2); q.translate(-.006, 0, 0); mesh(g, q, m, 0, 0, 0)
   }
-  const set = SETS[id], mat = (m, main) => m === rim ? main : m
+  const set = SETS[id] || newSets({k, W, rim, pipes, pair, sides, quad, X, tipY, roofFront, ladder, lampRow, lampSides, lightbar, lamps, box3, fin, paint, chrome, accent, bulbs, tyres, mats, low, wide, rear, front, topY, roofY, zr, zf})[id], mat = (m, main) => m === rim ? main : m
   return {
     set, spoiler: (g, n) => n < 6 && set.wing[n - 1][1](g), skirts: (g, n) => set.sills[n - 1][1](g),
     nose: (g, n) => set.nose[n - 1][1](g), tail: (g, n) => set.tail[n - 1][1](g),
     tips(g, n) {
       if (n < 6) return set.pipes[n - 1][1](g)
       if (fit?.electric) return
-      if (id === 'vayu') pipes(g, pair(0, .085), {r: .05, y: tipY + .16}); else if (id === 'toofan') pipes(g, pair(0, .066), {r: .044}); else if (id === 'e30' || id === 'sedan') pipes(g, pair(X, .045), {r: .03}); else if (id === 'rudra') pipes(g, sides(), {r: .048}); else if (id === 'skynix') pipes(g, [X], {r: .06}); else if (['chimni', 'taxi', 'pravas'].includes(id)) pipes(g, [X], {r: .026, m: chrome}); else if (['gadh', 'bhaar', 'suv'].includes(id)) pipes(g, [X], {r: .042, m: smoke}); else pipes(g, sides(), {r: .042})
+      if (id === 'vayu' || id === 'phantom') pipes(g, pair(0, .085), {r: .05, y: tipY + .16}); else if (id === 'toofan') pipes(g, pair(0, .066), {r: .044}); else if (id === 'e30' || id === 'sedan') pipes(g, pair(X, .045), {r: .03}); else if (id === 'rudra') pipes(g, sides(), {r: .048}); else if (id === 'skynix') pipes(g, [X], {r: .06}); else if (['chimni', 'taxi', 'pravas', 'heritage', 'malvan'].includes(id)) pipes(g, [X], {r: .026, m: chrome}); else if (['gadh', 'bhaar', 'suv', 'raigad'].includes(id)) pipes(g, [X], {r: .042, m: smoke}); else pipes(g, sides(), {r: .042})
     },
     wheel(g, s, n, main) { const {spec} = set.wheels[n - 1], o = {...spec}; for (const q of ['lip', 'capM', 'second', 'boltM', 'wallM']) if (o[q]) o[q] = mat(o[q], main); k.wheel(g, s, o, main) },
     rim: n => n ? set.wheels[n - 1].colour : 0xbfcada
@@ -196,6 +200,6 @@ export function namesOf(id) {
   const outside = new T.Group(), wheel = z => ({position: new T.Vector3(.8, .34, z)}), names = list => ['Factory', ...list.map(q => q.name || q[0])]
   outside.userData.fit = {tip: [.3, .5], electric: id === 'bijli'}
   const {set} = kit({id, outside, tools: {}, paint: null, trim: null, chrome: null, bulbs: null, tyres: [wheel(-1.3), wheel(1.3)]}, [2, -2, 1, -1.9, .2, .9])
-  const bare = {gadh: 'Factory rack only', pravas: 'Factory roof load', taxi: 'Factory roof load', bhaar: 'Bare bed', chimni: 'Bare roof'}[id] || 'Wing delete'
+  const bare = {gadh: 'Factory rack only', pravas: 'Factory roof load', taxi: 'Factory roof load', bhaar: 'Bare bed', chimni: 'Bare roof', ...NEW_BARE}[id] || 'Wing delete'
   return {1: names(set.wheels), 2: [...names(set.wing), bare], 3: names(set.sills), ...(id === 'bijli' ? {} : {15: names(set.pipes)}), 16: names(set.nose), 17: names(set.tail)}
 }

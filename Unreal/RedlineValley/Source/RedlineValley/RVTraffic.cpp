@@ -389,6 +389,9 @@ void ARVTraffic::Restart(double S)
 		// Nobody appears on top of the player.
 		if (FMath::Abs(F.S - S) < 48) F.S = S + (F.Start < 0 ? -48 : 48);
 		F.V = F.Cruise; F.Lane = F.Home; F.bPass = false; F.Stunned = F.Stuck = 0;
+		// Testing: -rvmeet=bus stands one ahead in each lane, showing its back and its face.
+		static const FString Meet = [] { FString M; FParse::Value(FCommandLine::Get(), TEXT("rvmeet="), M); return M; }();
+		if (!Meet.IsEmpty() && Kinds[F.Kind].Name == Meet) { F.S = S + (F.Dir > 0 ? 15 : 13); F.V = F.Cruise = 0; }
 	}
 }
 
