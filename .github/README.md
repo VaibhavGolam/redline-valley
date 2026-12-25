@@ -1,6 +1,16 @@
+<p align="center">
+  <a href="https://github.com/VaibhavGolam/redline-valley/releases/latest"><img src="images/banner.jpg" alt="Redline Valley logo beside a blue Skynix Coupé parked on a ghat road" width="100%"></a>
+</p>
+
 # Redline Valley
 
 An Indian mountain racing game set in the Western Ghats, for Windows. Made with Unreal Engine 5.9.
+
+| | |
+|---|---|
+| <img src="images/day.jpg" alt="Lime green sports car on a sunny ghat road"> | <img src="images/monsoon.jpg" alt="White rally car in heavy monsoon rain"> |
+| <img src="images/cockpit.jpg" alt="Cockpit view with rain on the windscreen"> | <img src="images/night.jpg" alt="Night drive with headlights under the stars"> |
+| <img src="images/garage.jpg" alt="Garage with paint and parts menu"> | <img src="images/legends.jpg" alt="Ghat Legends list of twelve rivals"> |
 
 ## [Download and play](https://github.com/VaibhavGolam/redline-valley/releases/latest)
 
