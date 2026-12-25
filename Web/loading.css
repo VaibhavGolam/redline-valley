@@ -1,0 +1,21 @@
+#loading{position:fixed;inset:0;z-index:10000;isolation:isolate;background:#090d17;color:#fff7eb;overflow:hidden}
+.ridgeArt{position:absolute;left:0;bottom:0;width:100%;height:100%;z-index:-1}
+.loadBrand{position:absolute;top:30%;left:50%;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;font:italic 1000 min(8.4vw,12vh)/1 "Arial Black","Segoe UI",Arial;letter-spacing:-.055em;text-shadow:0 6px 16px #0a0d194d}
+.loadBrand b{background:none;color:#ff3349;font-weight:inherit;height:auto;line-height:.89}
+.loadBrand small{display:block;font:800 clamp(9px,1.2vw,15px) 'Segoe UI',Arial;letter-spacing:.46em;margin:1.7vh auto 0}
+.loadDetails{position:absolute;left:50%;transform:translateX(-50%);top:83%;width:min(420px,80vw)}
+.loadReadout{font:800 clamp(10px,1.5vh,14px)/1.4 'Segoe UI',Arial;letter-spacing:.12em;text-transform:uppercase;display:flex;justify-content:space-between;gap:8px}
+#loadStep{white-space:nowrap;color:#ff8691}
+#loadRail{height:4px;margin-top:13px;background:#ffffff26;overflow:hidden}
+#loadFill{background:#ff344c;height:100%;transform-origin:left;transform:scaleX(0);transition:transform .14s}
+#loading.waiting #loadFill,#loading:not(.started) #loadFill{animation:travel 1.05s infinite ease-in-out}
+#loading.brief:not(.onlineWait){pointer-events:none}
+#loading.brief{animation:delayed .14s .35s both}
+#loading.closing{opacity:0;pointer-events:none;transition:opacity .19s}
+#loading.problem .loadDetails,#loading.onlineWait .loadDetails{top:72%;text-align:center}
+#loadAction{margin-top:14px;min-width:110px;padding:9px 14px;background:#252b3c;text-transform:uppercase;font-size:11px}
+@keyframes travel{from{transform:translateX(-33%) scaleX(.33)}to{transform:translateX(100%) scaleX(.33)}}
+@keyframes delayed{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#loading.waiting #loadFill,#loading:not(.started) #loadFill{animation:none;transform:scaleX(.35)}#loading.closing,#loadFill{transition:none}}
+@media(min-aspect-ratio:2/1){.ridgeArt{height:100%;width:100%}.loadDetails{top:85%}}
+@media(max-aspect-ratio:1/1){.ridgeArt{height:84%}#loading{background:#070c18}.loadBrand{top:33%;font-size:13vw}.loadDetails{top:87%}}

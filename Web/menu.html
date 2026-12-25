@@ -1,0 +1,194 @@
+<div id="flag" hidden role="status"><b></b><span></span></div>
+<div id="raceHud" hidden></div><div id="countdown" hidden></div>
+<main class="scene" id="home" inert>
+ <div class="texture"></div>
+ <header class="top">
+  <div class="brand"><span aria-hidden="true">◢◢</span>REDLINE <b>VALLEY</b></div>
+  <div class="nav" role="navigation" aria-label="Main menu">
+   <button data-page="title">Home</button>
+   <button data-page="shop" id="customize">Garage</button>
+   <button data-page="driver">Driver</button>
+   <button data-page="lobby" id="online">Multiplayer</button>
+   <button id="records">Records</button>
+   <button data-page="settings" id="settings">Settings</button>
+  </div>
+  <div id="homeCoins" title="Your coins"></div>
+  <div class="version">V28 / OPEN VALLEY</div>
+ </header>
+ <div id="driverModel" aria-hidden="true"></div>
+ <div id="studioPreview" hidden>
+  <div id="turntable" aria-label="Driver preview. Drag left or right to rotate."></div>
+  <div class="viewTools">
+   <button id="turnLeft" aria-label="Rotate left">‹</button>
+   <button id="focusFace">Face</button>
+   <button id="focusBody">Full body</button>
+   <button id="turnRight" aria-label="Rotate right">›</button>
+  </div>
+ </div>
+ <div class="layout" id="layout">
+  <div id="titlePage">
+   <div class="eyebrow" id="kicker">Single player</div>
+   <div id="driveModes" role="group" aria-label="Driving mode">
+    <button id="blackwaterMode">Free roam</button><button id="konkanMode">Konkan routes</button>
+   </div>
+   <div id="destination"><h1 id="routeName" class="heading"></h1><select id="townSelect" aria-label="Choose city"></select></div>
+   <div id="routeDock"></div>
+   <button id="chooseRoute" aria-haspopup="dialog" aria-controls="routePicker">Change route <span>↗</span></button>
+   <div class="rideChoice"><button id="prevCar" aria-label="Previous vehicle">‹</button><label>Vehicle<select id="selectedVehicle"></select></label><button id="nextCar" aria-label="Next vehicle">›</button></div>
+   <div id="ratings" aria-label="Vehicle ratings"></div>
+   <button class="btn primary" id="play"><span id="playText">Start drive</span><span aria-hidden="true">▶</span></button>
+   <button class="back" id="quit"><span id="quitText">Quit</span></button>
+  </div>
+  <div id="driverPage" hidden>
+   <div class="eyebrow">Driver studio</div>
+   <div class="studioTitle"><h1 class="heading">Your driver</h1><button id="shuffle" title="Randomize driver">Shuffle</button></div>
+   <div id="wardrobeTabs" role="group" aria-label="Customize driver"></div>
+   <div id="fitting"></div>
+   <div class="actions"><button id="saveDriver" class="btn primary">Save driver</button><button id="cancelDriver" class="btn">Cancel</button></div>
+  </div>
+  <div id="workshop" hidden>
+   <div class="eyebrow">02 / GARAGE <span id="garageCount"></span></div>
+   <h1 id="which" class="heading"></h1>
+   <div id="benchTabs" role="group" aria-label="Customization categories"></div>
+   <div class="benchCard">
+    <div id="benchName"></div>
+    <div id="swatches" class="swatches" aria-label="Paint colors" role="group"></div>
+    <div id="benchFields"></div>
+    <label id="copyRow" hidden>Copy build from <select id="copyCar"></select></label>
+    <button id="revBench" hidden>Hold to rev</button>
+    <button id="leverBench" hidden>Test handbrake</button>
+    <div id="benchHint"></div>
+   </div>
+   <div id="tuneReadout"></div>
+   <div class="benchActions">
+    <button class="btn" id="stock">Factory</button><button class="btn" id="discard">Cancel</button>
+    <button id="saveParts" class="btn primary">Save build →</button>
+   </div>
+   <div id="saveError" role="alert"></div>
+  </div>
+  <div id="prefs" hidden>
+   <div class="eyebrow">03 / DRIVE CONFIGURATION</div>
+   <h1 class="heading">Settings</h1>
+   <p class="sub">Fine-tune the way your car feels, sounds and responds.</p>
+   <div class="panel">
+    <div class="settingsBody">
+    <div id="options" tabindex="0" role="region" aria-label="Drive settings">
+     <div class="section">Vehicle</div>
+  <label class="field">Vehicle<select id="model"><optgroup label="Sports cars"><option value="skynix">Skynix Coupé</option><option value="vayu">Vayu Hypercar</option><option value="rudra">Rudra V8</option><option value="toofan">Toofan RS</option><option value="kaze">Kaze GT</option></optgroup><optgroup label="Sedans"><option value="sedan">Sedan · Original</option><option value="e30">Classic Sedan</option><option value="bijli">Bijli EV</option><option value="taxi">Kaali-Peeli Taxi</option></optgroup><optgroup label="Compact cars"><option value="hatch">Hatchback</option><option value="chimni">Chimni</option></optgroup><optgroup label="Off-road and utility"><option value="suv">Sahyadri · SUV</option><option value="gadh">Gadh 4×4</option><option value="bhaar">Bhaar Pickup</option><option value="pravas">Pravas Van</option></optgroup><optgroup label="Bikes"><option value="bike">Roadster bike</option></optgroup></select></label>
+  <label class="field">Touch steering<select id="touchMode"><option value="buttons">Buttons</option><option value="wheel">Steering wheel</option></select></label>
+  <label class="field">Transmission<select id="shiftMode"><option value="auto">Automatic</option><option value="manual">Manual</option></select></label>
+  <label class="field">Fitted turbo sound<select id="turbo"><option value="off">Off</option><option value="street">Street · whoosh</option><option value="sport">Sport · flutter</option></select></label>
+  <div class="section">Camera · vertical field of view</div>
+  <label class="field">Chase FOV <output class="value" for="chaseFov"></output><input type="range" id="chaseFov" min="44" max="90"></label>
+  <label class="field">Chase angle <output class="value" for="chasePitch"></output><input type="range" id="chasePitch" min="-9" max="20"></label>
+  <label class="field">Cockpit FOV <output class="value" for="cabFov"></output><input type="range" id="cabFov" min="48" max="98"></label>
+  <label class="field">Cockpit tilt <output class="value" for="cabPitch"></output><input type="range" id="cabPitch" min="-20" max="15"></label>
+  <label class="field">Widen at speed<input type="checkbox" class="switch" id="speedZoom"></label>
+  <label class="field">Peripheral motion<select id="motion"><option value="0">Off</option><option value="0.55">Subtle</option><option value="1">Sport</option></select></label>
+  <div class="section">Car radio · T to cycle</div>
+  <label class="field">Station<select id="station"></select></label>
+  <label class="field">Live radio plays<select id="liveTaste"></select></label>
+  <p class="hint">Live radio uses your internet connection and plays real stations found through radio-browser.info. Press Y for the next one.</p>
+  <label class="field">Volume <output class="value" for="musicVol"></output><input type="range" id="musicVol" min="0" max="100"></label>
+  <div class="field">My music<button class="btn" id="pickMusic">Add tracks</button><input type="file" multiple hidden accept="audio/*" id="musicFiles"></div>
+  <div class="hint" id="queue" role="status">Files stay on your device for this session.</div>
+  <div class="section">Environment</div>
+  <label class="field">Weather<select id="weather"><option value="-1">Random · changing</option><option value="0">Clear</option><option value="0.48">Rain</option><option value="1">Konkan monsoon</option></select></label>
+  <label class="field">Monsoon lightning<input type="checkbox" class="switch" id="lightning"></label>
+  <label class="field">Time of day<select id="hour"><option value="6.5">Sunrise</option><option value="10">Morning</option><option value="14">Afternoon</option><option value="17.5">Sunset</option><option value="21">Night</option></select></label>
+  <label class="field">Full day cycle<select id="cycle"><option value="0">Fixed time</option><option value="3">3 minutes</option><option value="12">12 minutes</option><option value="30">30 minutes</option></select></label>
+  <div class="section">Traffic &amp; display</div>
+  <label class="field">Traffic<select id="density"><option value="26">Normal</option><option value="12">Light</option><option value="0">Off</option></select></label>
+  <label class="field">Traffic horns<input type="checkbox" class="switch" id="horns"></label>
+  <label class="field">Graphics<select id="quality"><option value="ultra">Ultra</option><option value="high">High</option><option value="eco">Performance</option></select></label>
+  <label class="field">Keep 60 FPS<input type="checkbox" class="switch" id="steady"></label>
+  <label class="field">Display FPS<input type="checkbox" class="switch" id="fpsMeter"></label>
+  <div class="section">Rendering GPU</div>
+  <label class="field">GPU preference<select id="gpu"><option value="high-performance">High performance · dedicated</option><option value="low-power">Power saving · integrated</option><option value="default">Browser default</option></select></label>
+  <div id="adapter"></div>
+  <div class="hint" id="gpuHint"></div>
+  <button class="btn full" hidden id="applyGpu">Apply &amp; reload</button>
+    </div>
+    <div id="scrollTrack" aria-hidden="true" hidden><div></div></div>
+    </div>
+    <button class="btn primary full" id="back">Done →</button>
+   </div>
+  </div>
+  <div id="lobby" hidden>
+   <div class="eyebrow">04 / PRIVATE RACE · 02</div>
+   <h1 class="heading" id="roomTitle">Multiplayer</h1>
+   <p class="sub">Set the route and invite a friend to race.</p>
+   <div class="panel">
+    <div id="setup">
+     <div class="section">Race setup</div>
+     <label class="field">Route<select id="raceRoute"></select></label>
+     <label class="field" id="lapChoice">Moti Talav laps <select id="laps"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+     <div class="race-meta">
+      <div><small>VEHICLE</small><b id="raceVehicle"></b></div>
+      <div><small>ROUTE</small><b id="raceType"></b></div>
+      <div><small>WEATHER</small><b id="raceWeather"></b></div>
+      <div><small>TIME</small><b id="raceTime"></b></div>
+     </div>
+     <button id="create" class="btn primary full">＋ Create room</button>
+     <div class="section">Join a private race</div>
+     <input class="roominput" id="code" autocomplete="off" spellcheck="false" aria-label="Room code" placeholder="ROOM CODE" maxlength="7">
+     <button id="join" class="btn full">Join room →</button>
+    </div>
+    <div id="seats" hidden>
+     <div class="section">Private room code</div>
+     <div id="raceCode"></div><p id="conditions"></p>
+     <div id="roster"></div>
+     <button id="ready" class="btn primary full">Ready</button>
+     <button id="invite" class="btn full">Copy link + code</button>
+    </div>
+    <div id="info" class="status" role="status"></div>
+    <button id="leave" class="back">← Back to menu</button>
+   </div>
+  </div>
+  <div id="exitPage" hidden>
+   <div class="eyebrow">REDLINE VALLEY / V28</div>
+   <h1 class="heading">Drive ended</h1>
+   <p class="sub">You can close this tab.</p>
+   <button class="btn primary full" id="reopen">Back to menu</button>
+  </div>
+ </div>
+ <dialog id="routePicker" aria-labelledby="pickerTitle">
+  <div class="studioTitle"><h2 class="heading" id="pickerTitle">Choose route</h2><button id="closeRoutes" aria-label="Close routes">×</button></div>
+  <div id="routes" role="group" aria-label="Available routes"></div>
+  <div id="routeHelp" role="status"></div>
+ </dialog>
+ <div id="course" class="info">
+  <canvas width="480" height="300" id="outline"></canvas>
+  <b id="direction"></b><small id="roadName"></small>
+ </div>
+ <div id="angleBar" hidden>
+  <div id="spinZone" aria-label="Drag to rotate the vehicle"></div>
+  <div class="orbit">
+   <button id="wideView" aria-label="Show whole vehicle">↺ Full view</button>
+   <input type="range" aria-label="Rotate preview" id="previewAngle" min="-180" max="180">
+   <output id="rotation" for="previewAngle"></output>
+  </div>
+ </div>
+ <div class="info" id="vehicleInfo" hidden><b id="vehicleTitle"></b><small id="vehicleDetails"></small></div>
+ <div class="footer">
+  <span class="stripe" aria-hidden="true">▰▰▰</span>
+  <button id="showCredits" class="back">Credits</button>
+  <span><a target="_blank" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a target="_blank" href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">AWS Terrain Tiles</a> &nbsp; / &nbsp; V28</span>
+ </div>
+ <dialog id="recordsBox" aria-labelledby="recordTitle">
+  <div class="head"><h2 id="recordTitle">Records</h2><button id="closeRecords">Close</button></div>
+  <p id="recordSum"></p>
+  <div class="bar" id="recordOnline"><button id="recordMine">My records</button><button id="recordWorld">Online leaderboard</button></div>
+  <div class="bar" id="recordBar" hidden><select id="recordBoard" aria-label="Leaderboard"></select><input id="recordName" maxlength="16" placeholder="Nickname" aria-label="Nickname shown online"><button id="recordSend">Send my best</button></div>
+  <table><tbody id="recordList"></tbody></table><p id="recordNote" role="status"></p>
+ </dialog>
+ <dialog id="crew" aria-label="Credits" class="panel">
+  <div class="section">Redline Valley</div>
+  <div id="credits">
+   <a href="https://steamcommunity.com/id/nix2398/" target="_blank" rel="noopener noreferrer"><span>Original concept</span>Rishikesh ↗</a>
+   <a href="https://steamcommunity.com/id/noobs2prottv/" target="_blank" rel="noopener noreferrer"><span>Production &amp; resources</span>Shubham Tople ↗</a>
+   <a href="https://steamcommunity.com/id/Soldierplay/" target="_blank" rel="noopener noreferrer"><span>Development</span>Vaibhav ↗</a>
+  </div>
+  <button class="btn primary full" id="closeCredits">Close</button>
+ </dialog>
+</main>

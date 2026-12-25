@@ -1,0 +1,135 @@
+/* V25. Keep the selected road and vehicle in view. The route library opens on demand. */
+#home[data-screen=title]{background:linear-gradient(90deg,#070b12f7 0%,#0c1018da 25%,#0a0d111c 57%,transparent),linear-gradient(0deg,#070b12ba,transparent 22%)}
+#home[data-screen=title] .texture{display:none}
+#home[data-screen=title] .layout{width:clamp(345px,38vw,605px);min-width:0;display:flex;align-items:safe center;padding-inline:5vw 3.8vw}
+#titlePage{width:100%;max-width:430px}
+#titlePage .eyebrow,#driverPage .eyebrow{color:#ff6878;font:900 11px Arial;text-transform:uppercase;letter-spacing:.19em;display:flex;align-items:center;gap:10px}
+#titlePage .eyebrow:before,#driverPage .eyebrow:before{content:"";height:2px;width:28px;background:#ff354f}
+#routeName{font-size:clamp(33px,3.65vw,58px);margin:14px 0 16px;white-space:nowrap;letter-spacing:-.05em}
+#routeDock #course{position:static;display:grid;align-items:center;grid-template-columns:38% 1fr;column-gap:5%;background:none;box-shadow:none;border:0;margin:0;max-width:none;padding:0;white-space:normal}
+#routeDock #outline{width:100%;height:auto;aspect-ratio:8/5;border-radius:8px;border:1px solid #ffffff3d;box-sizing:border-box;grid-row:span 2;margin:0}
+#routeDock #direction{font:800 13px 'Segoe UI',Arial;letter-spacing:.08em}
+#routeDock #roadName{margin:0;letter-spacing:.025em;font-size:12px;color:#c4cbd3}
+#chooseRoute,#quit,#shuffle,#closeRoutes{padding:10px 0;letter-spacing:.09em;text-transform:uppercase;background:none;color:#d8dde5;font:800 11px 'Segoe UI',Arial;border:0}
+#chooseRoute{margin:10px 0 24px;color:#f7e9e8;border-bottom:1px solid #e5354c}
+#chooseRoute span{padding-left:12px;color:#ff6374;font-size:15px}
+#chooseRoute:hover,#quit:hover,#shuffle:hover,#closeRoutes:hover{color:#ff6977}
+.rideChoice{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#11161fbf;border-block:1px solid #ffffff30;padding:10px 12px;color:#b4becb;letter-spacing:.11em;text-transform:uppercase;font-size:10px;font-weight:800}
+#selectedVehicle{max-width:75%;min-width:0;flex:1;text-align:right;color:white;background:transparent;border:none;font:bold 14px 'Segoe UI',Arial;padding:6px 4px;cursor:pointer}
+.rideChoice label{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between}
+.rideChoice button{flex:none;width:30px;height:30px;padding:0;border:1px solid #ffffff3d;border-radius:8px;background:#ffffff14;color:#fff;font:700 20px/1 'Segoe UI',Arial;cursor:pointer}
+.rideChoice button:hover{background:#ed2439;border-color:#ed2439}
+#ratings{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:8px 2px 2px;color:#b4becb;font:800 10px 'Segoe UI',Arial;letter-spacing:.1em;text-transform:uppercase}
+#ratings i{display:block;height:4px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,#ed2439 var(--rate),#ffffff2b var(--rate))}
+#selectedVehicle option,#selectedVehicle optgroup{background:#131923}
+#play{display:flex;justify-content:space-between;align-items:center;width:100%;padding:17px 24px;margin:13px 0 6px;font-size:17px}
+#play span+span{font:normal 13px Arial}
+#quit{color:#c0c6ce}
+#routePicker{margin:auto;width:min(720px,94vw);max-height:92dvh;padding:18px 24px 12px;background:#10151e;color:white;border:1px solid #ffffff35;border-top:3px solid var(--red);overflow:hidden;box-shadow:0 18px 80px #0009}
+#routePicker[open]{display:flex;flex-direction:column}
+#routePicker::backdrop{background:#050a12be;backdrop-filter:blur(8px)}
+#routePicker .heading{font-size:clamp(24px,3vw,31px)}
+#routePicker #closeRoutes{font:normal 28px Arial;padding:0 8px}
+#routes{margin-top:12px;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.passRow{display:grid;align-items:center;grid-template-columns:60px 1fr repeat(2,minmax(115px,20%));gap:8px;padding:9px 5px;border-top:1px solid #ffffff17}
+.passRow canvas{display:block;width:55px;height:auto}
+.passRow strong{display:block;font:800 16px 'Segoe UI',Arial}
+.passRow small{display:block;margin-top:3px;font:600 11px 'Segoe UI',Arial;letter-spacing:.05em;color:#bac6d1}
+.passRow.through strong{color:#ffcc83}
+#home #routes .routecard{display:block;padding:12px 2px;margin:0;border-radius:4px;color:#f7f5f3;font:700 13px 'Segoe UI',Arial;letter-spacing:0;text-align:center;line-height:1.2;background:#1c2532;border:1px solid #38414c}
+#home #routes .routecard:hover{border-color:#ff6d77;background:#30212d}
+#home #routes .routecard.active{background:#c21932;border-color:#ff4858}
+#home #routes .routecard:focus-visible{outline-offset:-3px}
+#home .passRow:last-child .routecard{grid-column:3/5}
+#home #routeName{white-space:normal;text-wrap:balance;overflow-wrap:anywhere;font-size:clamp(31px,3.1vw,48px)}
+#home #course{white-space:normal}
+#home #course #roadName{overflow-wrap:anywhere}
+#home #raceRoute{min-width:0;max-width:100%;text-overflow:ellipsis}
+@media(max-width:630px){
+ .passRow canvas{display:none}
+ #routePicker{padding:10px 13px}
+ #routes{margin-top:6px}
+ .passRow{grid-template-columns:1fr 1fr;padding:10px 3px}
+ .passRow>div{grid-column:1/3}
+ .passRow small{font-size:10px}
+ #home #routes .routecard{min-height:42px}
+ #home .passRow:last-child .routecard{grid-column:1/3}
+}
+#home[data-screen=title] #driverModel{left:max(42%,360px);height:min(45vh,29vw);bottom:22%;filter:brightness(.91)}
+#home[data-screen=driver]{background:radial-gradient(ellipse at 74% 39%,#47546b 0%,transparent 47%),linear-gradient(106deg,#0b0f16 17%,#121b29 62%,#181d29)}
+#home[data-screen=driver] .layout{display:flex;align-items:safe center;width:clamp(415px,46%,680px);min-width:0}
+#driverPage{width:100%}
+#home[data-screen=driver] #driverModel{display:none}
+#studioPreview{position:absolute;inset:var(--bar) 0 var(--foot) clamp(415px,46%,680px);display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;overflow:hidden}
+#turntable{width:100%;display:flex;position:relative;align-items:center;justify-content:center;cursor:grab;background:radial-gradient(ellipse 37% 4% at 50% 97%,#070b13ad,transparent)}
+#turntable:active{cursor:grabbing}
+#turntable canvas{height:100%;width:auto;max-width:100%;display:block;pointer-events:none}
+#home #turntable,#home #turntable *{touch-action:none}
+#home .viewTools,#wardrobeTabs{display:flex;align-items:stretch;gap:3px;background:#090d15c7;padding:4px}
+#home .viewTools{margin:12px 0 2vh;z-index:1}
+#home .viewTools button,#wardrobeTabs button{padding:11px 15px;border:0;color:#c4cbda;background:none;text-transform:uppercase;font:800 11px Arial;letter-spacing:.065em;min-height:38px}
+#home .viewTools button[aria-pressed=true],#wardrobeTabs button[aria-pressed=true]{background:#343e51;color:#fff;box-shadow:inset 0 -2px var(--red)}
+#home .viewTools button:hover,#wardrobeTabs button:hover{background:#434c60}
+#home .viewTools #turnLeft,#home .viewTools #turnRight{font-size:25px;padding:0 12px;min-width:45px}
+.studioTitle{display:flex;align-items:center;justify-content:space-between;gap:9px}
+#shuffle{color:#ff8490}
+#wardrobeTabs{margin-top:16px}
+#wardrobeTabs button{flex:1;white-space:nowrap;padding-inline:6px}
+.styleRow{display:grid;grid-template-columns:1fr minmax(132px,48%);gap:7px;align-items:center;font:600 14px 'Segoe UI',Arial;color:#e4e8ef;border-bottom:1px solid #ffffff21;padding:10px 0}
+.styleRow select{background:#171e2a;border:1px solid #ffffff2a;color:white;font:600 13px 'Segoe UI',Arial;width:100%;padding:6px 7px}
+.tones{grid-column:1/-1;display:flex;gap:6px}
+#home .tones button{border:0;background:transparent;width:32px;aspect-ratio:1;position:relative;padding:0;border-radius:50%}
+.tones button:before{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--tone);border:1px solid #fff4}
+#home .tones button[aria-pressed=true]{box-shadow:0 0 0 1.5px white}
+#home .tones button:hover{outline:1px solid #ff6574}
+@media(max-height:790px){
+ .styleRow{padding:6px 0;gap:4px}
+ #home .tones button{width:28px}
+ #wardrobeTabs{margin-top:10px}
+ #driverPage .heading{font-size:33px}
+}
+@media(max-width:900px){
+ #home[data-screen=title] .layout{padding-inline:3vw;width:40%}
+ #home[data-screen=title] #driverModel{left:45%}
+ #routeName{font-size:4vw}
+ #home[data-screen=driver] .layout{width:48%;padding-inline:3vw}
+ #studioPreview{left:48%}
+ .styleRow select{font-size:12px;padding-inline:3px}
+ #wardrobeTabs button{font-size:10px;letter-spacing:0}
+}
+@media(max-width:640px),(max-aspect-ratio:1/1){
+ #home[data-screen=title]{background:linear-gradient(#0b0f19b0 0%,transparent 18%,transparent 29%,#0b1018f5 43%,#090e15 77%)}
+ #home[data-screen=title] .layout{width:100%;height:calc(60% - var(--foot));background:none;padding:10px 7vw}
+ #home[data-screen=title] #driverModel{left:13%;height:19vh;bottom:63%}
+ #routeName{font-size:clamp(28px,8.3vw,47px);margin:9px 0}
+ #chooseRoute{margin:4px 0 12px}
+ #home[data-screen=driver] .layout{width:100%;height:calc(59% - var(--foot));background:#0d121c;padding:12px 5vw}
+ #studioPreview{left:0;bottom:59%}
+ #home .viewTools{margin:0 0 5px;padding:1px}
+ #home .viewTools button{min-height:32px;padding:7px 10px;font-size:10px}
+ #driverPage .eyebrow{display:none}
+ #driverPage .heading{font-size:25px}
+ #wardrobeTabs{margin-top:4px;padding:2px}
+ #wardrobeTabs button{min-height:33px;padding:7px 5px}
+ #home .tones button{width:min(8vw,31px)}
+ .styleRow{font-size:13px;padding:7px 0;gap:5px}
+ #driverPage .actions{position:sticky;bottom:-12px;background:#0d121c;padding:10px 0;margin:0}
+}
+@media(max-height:525px) and (orientation:landscape){
+ #home[data-screen=title] .layout{width:43%;padding:6px 3vw;height:calc(100% - var(--bar) - var(--foot));background:none}
+ #home[data-screen=title] #driverModel{bottom:23%;height:40vh;left:46%}
+ #titlePage .eyebrow{font-size:9px;margin-bottom:4px}
+ #routeName{font-size:3.8vw;margin:5px 0}
+ #routeDock #outline{height:44px;width:auto}
+ #ratings{display:none}
+ #routeDock #direction,#routeDock #roadName{font-size:10px}
+ #chooseRoute,#quit{margin:0 0 3px;padding:5px 0;font-size:10px}
+ .rideChoice{padding:3px 5px}
+ #play{padding:10px 19px;margin:7px 0 3px;font-size:13px}
+ #home[data-screen=driver] .layout{height:calc(100% - var(--bar) - var(--foot));width:48%;padding:8px 3vw}
+ #studioPreview{bottom:var(--foot);left:48%}
+ #driverPage .eyebrow{display:none}
+ #driverPage .heading{font-size:24px}
+ #home .viewTools{margin:4px}
+ #home .viewTools button{padding:6px 9px;font-size:10px}
+}

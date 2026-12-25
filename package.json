@@ -1,0 +1,43 @@
+{
+  "name": "gamedev",
+  "version": "1.0.0",
+  "description": "",
+  "main": "Web/main.mjs",
+  "scripts": {
+    "test": "node Tests/test.mjs && node Tests/v16-drive.mjs && node Tests/v20-ghats.mjs && node Tests/v21-tuning.mjs && node Tests/v22-drift.mjs && node Tests/v23-network.mjs && node Tests/v24-regions.mjs && node Tests/v27-drift.mjs",
+    "test:streets": "node Tests/v26-streets.mjs",
+    "test:valleys": "node Tests/v24-browser.mjs",
+    "test:blackwater": "node Tests/v23-browser.mjs && node Tests/v23-landmarks.mjs",
+    "test:audio": "node Tests/v22-audio.mjs",
+    "test:models": "node Tests/v22-models.mjs",
+    "test:garage": "node Tests/v21-garage.mjs",
+    "test:tuning": "node Tests/v21-tuning.mjs",
+    "tracks:check": "node Assets/Tracks/WesternGhats/prepare.mjs --check",
+    "test:routes": "node Tests/v20-browser.mjs",
+    "test:landmarks": "node Tests/v20-landmarks.mjs",
+    "test:room": "node Tests/v20-room.mjs",
+    "test:driver": "node Tests/driver-studio.mjs",
+    "test:film": "node Tests/film.mjs",
+    "test:city": "node Tests/city.mjs",
+    "test:city-ui": "node Tests/city-ui.mjs",
+    "test:story": "node Tests/story.mjs",
+    "test:story-ui": "node Tests/story-ui.mjs",
+    "test:ui": "node Tests/v16-ui.mjs",
+    "test:touch": "node Tests/v16-touch.mjs",
+    "test:exe": "node Tests/desktop.mjs",
+    "build": "node Web/build.mjs",
+    "build:exe": "node Desktop/build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "peerjs": "^1.5.5",
+    "playwright-core": "^1.66.0",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
+    "three": "^0.187.0"
+  }
+}

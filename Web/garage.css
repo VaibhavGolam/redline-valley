@@ -1,0 +1,76 @@
+#home[data-screen=shop]{--dock:clamp(382px,37vw,562px);background:linear-gradient(90deg,#0c111bf5 0,#0c1019ee calc(var(--dock) - 2px),#0c111b2e var(--dock),transparent calc(var(--dock) + 12%))}
+#home[data-screen=shop] .texture{display:none}
+#home[data-screen=shop] .layout{position:relative;display:flex;width:var(--dock);min-width:0;align-items:safe center;padding:16px clamp(14px,2.4vw,42px);border-right:1px solid #ffffff18}
+#workshop{width:100%;min-width:0}
+#garageCount{float:right;font-size:10px;letter-spacing:1.1px;color:#99acbf}
+#home #which{font-size:clamp(27px,2.85vw,43px);margin:8px 0 19px;letter-spacing:-.045em}
+#benchTabs{display:flex;gap:1px;padding:3px;background:#070a10;border:1px solid #ffffff10}
+#home #benchTabs button{flex:auto;padding:11px 1px;border:none;background:transparent;color:#96a6b9;min-width:0;letter-spacing:.035em;font:800 11px Arial;text-transform:uppercase}
+#home #benchTabs button:hover,#home #benchTabs button[aria-pressed=true]{color:white;background:#2a3545;box-shadow:inset 0 -2px #f73549}
+.benchCard{background:linear-gradient(115deg,#222b38ed,#141b27f5);border:1px solid #ffffff17;border-top:0;padding:16px 15px 10px}
+#benchName{font:800 10px Arial;letter-spacing:.17em;color:#b5c8dd;text-transform:uppercase;margin-bottom:10px}
+#home #benchFields label{display:flex;align-items:center;gap:6px;font-size:13px;min-height:44px;border-top:1px solid #ffffff0d;cursor:pointer}
+#home #benchFields label.active{color:#fff;font-weight:bold}
+#home #benchFields label.active select,#home #benchFields label.active input{border-color:#f74d60}
+#home #benchFields :is(select,input){background-color:#101620;color:#eef4ff;padding:8px 7px;border:1px solid #ffffff30;min-width:0;width:58%;font-size:13px;margin-left:auto;border-radius:3px;color-scheme:dark}
+#benchFields input{text-transform:uppercase;letter-spacing:.08em;font-weight:bold}
+#home #benchFields .inspect{background:#ffffff0b;border:0;width:26px;height:26px;padding:0;line-height:26px;color:#c5cfdd;font-size:16px}
+#home #benchFields .inspect:hover{color:white;background:#e32636}
+#home #workshop .swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+#home #workshop .swatch{width:100%;max-width:100%;height:33px}
+#benchHint,#saveError{color:#a8b8cb;font:12px/1.4 Arial;margin-top:10px}
+#saveError{color:#ff949b}
+#tuneReadout{display:flex;gap:10px;padding:16px 0 21px}
+#tuneReadout>div{flex:1;font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:#a7b7ca}
+#home #tuneReadout b{display:block;color:#fff;font:italic 800 19px Arial;margin:4px 0}
+#tuneReadout i{display:block;background:linear-gradient(90deg,#f5354c var(--rate),#ffffff22 var(--rate));height:3px}
+.benchActions{display:grid;grid-template-columns:1fr 1fr 1.72fr;gap:6px}
+#home .benchActions .btn{font-size:12px;letter-spacing:.015em;padding:11px 2px;min-width:0;justify-content:center}
+#angleBar{position:absolute;inset:var(--bar) 0 var(--foot) var(--dock)}
+#home #spinZone{position:absolute;inset:0;cursor:grab;touch-action:none}
+#spinZone:active{cursor:grabbing}
+.orbit{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:13px;background:#0c1019e6;border:1px solid #fff2;padding:7px 12px 7px 7px;max-width:94%;font:700 12px Arial;white-space:nowrap}
+#home .orbit button{border:none;background:#2b3545;padding:9px 12px;color:white;font-size:11px;text-transform:uppercase}
+#home .orbit input{width:clamp(100px,15vw,260px);min-width:54px;accent-color:#ff334b;touch-action:none}
+.orbit output{min-width:37px;text-align:right}
+#home[data-screen=shop] .info{display:block;bottom:auto;left:calc(var(--dock) + 3%);right:auto;top:calc(var(--bar) + 4%);max-width:50%;min-width:0;background:#0d121cbf;pointer-events:none}
+#home[data-screen=shop] .info b{font-size:15px}
+@media(max-height:730px){
+ #home #which{font-size:26px;margin:5px 0 9px}
+ .benchCard{padding:9px 12px}
+ #home #benchFields label{min-height:37px}
+ #home #benchFields :is(select,input){padding-block:5px}
+ #benchHint{margin-top:5px}
+ #tuneReadout{padding:10px 0}
+}
+@media(max-width:900px){#home[data-screen=shop]{--dock: min(46vw,390px)}#home #benchTabs button{font-size:10px}#home #benchFields label,#home #benchFields select{font-size:12px}#home[data-screen=shop] .layout{padding-inline:1.6vw}}
+@media(orientation:portrait),(max-width:640px){
+ #home[data-screen=shop]{--dock:0px;background:none}
+ #home[data-screen=shop] .layout{position:absolute;bottom:var(--foot);height:calc(55% - var(--foot));width:100%;background:#101520;padding:13px 4vw 18px}
+ #angleBar{bottom:55%}
+ #home[data-screen=shop] .info{display:none}
+ #home #which{font-size:23px;margin:5px 0 10px}
+ #home .orbit{padding:3px 7px;bottom:1.4%}
+ #home .orbit button{padding:6px;font-size:10px}
+ #home .orbit input{width:34vw}
+ #home #benchFields label{min-height:40px}
+ #home #workshop .swatch{height:28px}
+ #tuneReadout{padding-block:11px}
+}
+@media(max-height:525px) and (orientation:landscape){
+ #home[data-screen=shop]{--dock:46vw;background:none}
+ #home[data-screen=shop] .layout{position:static;width:var(--dock);height:calc(100% - var(--bar) - var(--foot));background:#101520;padding:9px 1.6vw}
+ #angleBar{bottom:var(--foot)}
+ #home[data-screen=shop] .info{display:none}
+ #home #benchTabs button{font-size:9px;padding:8px 0}
+ .benchCard{padding:6px}
+ #home .orbit{bottom:2%;padding:3px;gap:5px}
+ #home .orbit button{padding:6px}
+ #home #benchFields label,#home #benchFields select{font-size:11px}
+}
+
+#home :is(#leverBench,#revBench){width:100%;margin-top:8px;padding:10px 4px;background:#111721;border:1px solid #74839875;border-radius:3px;color:#eef4ff;font:800 12px system-ui;text-transform:uppercase;letter-spacing:.07em;touch-action:none;user-select:none}
+#home :is(#leverBench,#revBench):hover{border-color:#ff4862}
+#home #revBench:active{background:#cc1937}
+#copyRow:not([hidden]){display:flex;align-items:center;gap:6px;font:600 12px system-ui;margin-top:5px}
+#home #copyCar{margin-left:auto;background-color:#101620;color:#eef4ff;padding:7px;border:1px solid #ffffff30;min-width:0;width:58%;font-size:13px;border-radius:3px;color-scheme:dark}

@@ -1,0 +1,42 @@
+# Only what is listed here goes to GitHub: the Unreal game, the browser game it was made from, and its art.
+/*
+!/.gitignore
+!/.github/
+!/README.md
+!/package.json
+!/package-lock.json
+!/Unreal/
+!/Web/
+!/Assets/
+
+# Built files, logs and caches
+/Unreal/Build*/
+/Unreal/*.log
+/Unreal/RedlineValley/Binaries/
+/Unreal/RedlineValley/Build/
+/Unreal/RedlineValley/DerivedDataCache/
+/Unreal/RedlineValley/Intermediate/
+/Unreal/RedlineValley/Saved/
+/Unreal/RedlineValley/.vs/
+node_modules/
+__pycache__/
+*.pdb
+*.sln
+*.slnx
+*.vcxproj*
+.env*
+
+# Made from SourceArt by Tools/setup_content.py
+/Unreal/RedlineValley/Content/RV/
+/Unreal/RedlineValley/Content/Collections/
+/Unreal/RedlineValley/Content/Developers/
+
+# Driver bodies and faces come from Epic's MetaHuman content, which may not be shared as raw files
+/Unreal/RedlineValley/SourceArt/driver/
+/Unreal/RedlineValley/Content/Data/Cars/people.rvc
+/Unreal/tools/driver/*.npz
+/Unreal/tools/driver/*.fbx
+
+# Blender's automatic backups, and the unreleased story outline
+*.blend1
+/Assets/Story/*.pdf

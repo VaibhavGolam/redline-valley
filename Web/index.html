@@ -1,0 +1,86 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover, user-scalable=no"><link rel="icon" type="image/svg+xml" href="../Assets/Branding/redline-icon.svg"><title>Redline Valley V28 • Blackwater & Konkan</title>
+<style>
+*{box-sizing:border-box;user-select:none;touch-action:none}body{margin:0;overflow:hidden;background:#162636;color:#fff9e6;font:600 14px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+#view{display:block}aside,nav,section,footer,#pause{position:fixed}
+aside,section,#pause,button,footer{background:#0e2028dd;border:1px solid #ffffff36;border-radius:9px;box-shadow:0 4px 16px #0b151726}
+aside{top:3vh;left:2vw;padding:12px 18px;border-left:4px solid #ffb446}
+small{font-size:11px;font-weight:800;letter-spacing:2px;color:#ffbe5e}h1{margin:1px 0;font:italic 900 30px Arial}
+nav{top:3vh;right:2vw}button{color:inherit;padding:11px;font:bold 12px Arial;cursor:pointer}button:hover,button:active{background:#915024}
+section{bottom:4vh;right:2vw;padding:10px 16px;width:202px}
+strong{font:italic 900 57px Arial}#gear{font:bold 24px Arial;float:right;background:#ffb446;color:#162636;padding:4px 8px;border-radius:4px;margin-top:13px}
+i{display:block;height:5px;background:#ffffff40;margin:5px 0 8px}b{display:block;background:#ffb446;height:100%}#map{position:fixed;bottom:3vh;left:1vw;width:min(18vw,185px)}
+footer,#pause{left:50%;transform:translateX(-50%);bottom:4vh;padding:10px 16px;font-size:12px;white-space:nowrap}
+#pause{bottom:48%;font-size:20px}#touch{display:none}
+@media(max-width:930px){footer{display:none}}
+@media(pointer:coarse){#touch{display:flex;position:fixed;bottom:8px;left:2vw;right:2vw;gap:7px}#touch button{padding:16px}#touch button:nth-child(3){margin-left:auto}section,#map{bottom:74px}}
+@media(max-height:560px){aside,section{scale:.77;transform-origin:top left}section{transform-origin:bottom right}#map{height:28vh;width:auto}}
+aside,section,footer,#map{pointer-events:none}
+#mode{color:#ffd08a}
+#gate{position:fixed;left:2vw;bottom:4vh;background:#0d2029ef;border-radius:14px;padding:10px 14px;border:1px solid #ffffff40;box-shadow:0 4px 18px #0003}
+#gate small{display:block;text-align:center;margin:0 0 8px;font-size:10px}
+#slots{display:grid;grid-template-columns:repeat(3,36px);grid-template-rows:repeat(3,34px);gap:6px 17px;position:relative;align-items:center;background:linear-gradient(#a5b0ae,#a5b0ae) center/110px 3px no-repeat}
+#slots:before{content:"";position:absolute;inset:15px 16px;background:linear-gradient(90deg,#a5b0ae 3px,transparent 3px) 0 0/53px;pointer-events:none}
+#slots button{z-index:1;padding:0;height:34px;font-size:16px;background:#223842;cursor:grab}
+#slots button:nth-child(4){grid-column:2}
+#slots button:nth-child(5){grid-column:1}
+#slots button.hover,#slots button:hover,#slots button.active{background:#ffb446;color:#132633}
+#notice{position:fixed;top:17vh;left:50%;transform:translateX(-50%);padding:9px 14px;background:#12202cec;border-radius:8px;pointer-events:none}
+@media(max-height:600px){#gate{scale:.8;transform-origin:bottom left}}
+@media(pointer:coarse){#gate{bottom:74px}}
+@media(max-width:760px){nav{top:2px;right:5px}nav button{font-size:10px;padding:7px}aside{top:40px}}
+/* menu styles */
+</style>
+<!-- loading -->
+<canvas id="view"></canvas>
+<!-- menu -->
+<aside><div id="portrait"></div><small><span id="trackName">REDLINE VALLEY</span>　<span id="clock"></span></small><h1 id="timer">0:00.000</h1><span id="lap"></span><div id="weatherNow"></div></aside>
+<div id="place" aria-live="polite"><b id="placeRoad"></b><span id="placeTown"></span></div>
+<div id="guide" hidden><svg id="guideTurn" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3L35 31L20 24L5 31Z"/></svg><div><b id="guideMain"></b><span id="guideMore"></span></div></div>
+<div id="nowPlaying" hidden role="status"><b></b><span></span></div>
+<div id="climb" hidden><span id="climbText"></span></div>
+<div id="fpsReadout" hidden></div><nav><button id="tune">T　RADIO</button> <button id="wipe">V　AUTO WIPE</button> <button id="feet">B　PEDALS</button> <button id="mode">M　AUTO</button> <button id="repair" hidden>F　REPAIR</button> <button id="cam">C　COCKPIT</button> <button id="reset">R　RESET</button> <button id="stop">Ⅱ PAUSE</button></nav>
+<canvas id="map" width="360" height="420"></canvas>
+<div id="gate" hidden><small>CLICK OR DRAG</small><div id="slots">
+<button data-g="1">1</button><button data-g="3">3</button><button data-g="5">5</button>
+<button data-g="-1">N</button><button data-g="2">2</button><button data-g="4">4</button><button data-g="0">R</button>
+</div></div><div id="notice" hidden></div>
+<!-- street -->
+<div id="slide" hidden></div><section id="cluster"><div id="wear" hidden></div><div id="gauge"><span id="lift" hidden>HIGH CAM</span><svg id="dial" viewBox="0 0 240 240" aria-hidden="true"></svg><span id="gear">D1</span><strong id="speed">0</strong> <small>KM/H</small></div><span id="dist"></span></section>
+<footer id="help"><i>W</i><i>S</i>Drive<i>A</i><i>D</i>Steer<i>Space</i>Drift<i>E</i>Enter<i>Esc</i>All controls</footer>
+<div id="touch">
+<div class="steering"><button data-key="a" aria-label="Left">◀</button><button data-key="d" aria-label="Right">▶</button></div>
+<button id="touchWheel" aria-label="Drag the steering wheel to turn"><svg viewBox="0 0 160 160" aria-hidden="true">
+<circle cx="80" cy="80" r="70" fill="#080b1333" stroke="#0d1017" stroke-width="17"/>
+<path d="M12 64L58 69Q80 58 102 69L148 64L145 79L102 89L88 149H72L58 89L15 79Z" fill="#c1c6d0" stroke="#202632" stroke-width="4"/>
+<circle cx="80" cy="81" r="24" fill="#161b22" stroke="#9099aa" stroke-width="2"/>
+<path d="M76 2H84V19H76ZM65 87L79 73L74 87ZM77 87L92 73L86 87Z" fill="#ff304b"/>
+<circle cx="80" cy="80" r="78" fill="none" stroke="#ffffff80" stroke-width="1.5"/></svg></button>
+<div class="pedals"><button data-key=" ">DRIFT</button><button data-key="s">BRAKE</button><button data-key="w">GAS</button></div></div>
+<!-- atlas textures --><dialog id="atlas" aria-labelledby="atlasTitle">
+ <div class="chart">
+  <canvas id="worldMap" aria-label="Map of all towns. Select any road to navigate."></canvas>
+  <nav class="zoom"><button id="mapIn" aria-label="Zoom in">+</button><button id="mapOut" aria-label="Zoom out">−</button><button id="mapMe" aria-label="Show my car">My car</button><button id="mapAll">Whole map</button></nav>
+ </div>
+ <div class="side">
+  <small>SEVEN TOWNS, NINE DRIVES</small>
+  <h2 id="atlasTitle">Blackwater City</h2>
+  <p id="pinText" role="status"></p>
+  <button id="findCity">Downtown</button>
+  <button id="findStart">Pine Drop start</button>
+  <button id="sprintStart">Drive from summit</button>
+  <button id="findLake">Waterfront</button>
+  <button id="clearPin">Clear waypoint</button>
+  <button id="passStart" hidden></button>
+  <div id="mapKey" role="group" aria-label="Show on the map"><button data-kind="shops" aria-pressed="true"><i style="background:#e32636">●</i>Garages</button><button data-kind="races" aria-pressed="true"><i style="background:#111a20;color:#ffb12e">⚑</i>Races</button><button data-kind="challenges" aria-pressed="true"><i style="background:#c81f59">↻</i>Challenges</button><button data-kind="lifts" aria-pressed="true"><i style="background:#1c7d4a">₹</i>Lifts</button><button data-kind="sights" aria-pressed="true"><i style="background:#1d6f96">⚓</i>Landmarks</button></div>
+  <button id="closeAtlas" autofocus>Back to drive</button>
+ </div>
+</dialog>
+<dialog id="pause" aria-labelledby="pauseTitle">
+ <div id="pauseMode"></div><h1 id="pauseTitle">Drive paused</h1>
+ <div id="pauseRoad"></div><div id="pauseClock"></div>
+ <button id="resumeDrive" autofocus>Resume <small>ESC</small></button>
+ <div class="pauseControls"><button id="restartDrive">Restart</button><button id="pauseSettings">Settings</button></div>
+ <button id="pauseQuit">End drive</button>
+ <details id="controls"><summary>Controls</summary><dl><dt><i>W</i><i>S</i></dt><dd>Accelerate, brake</dd><dt><i>A</i><i>D</i></dt><dd>Steer</dd><dt><i>Space</i></dt><dd>Handbrake, drift</dd><dt><i>W</i>+<i>S</i></dt><dd>Burnout</dd><dt><i>E</i></dt><dd>Enter, pick up</dd><dt><i>H</i></dt><dd>Horn</dd><dt><i>Tab</i></dt><dd>Map</dd><dt><i>C</i></dt><dd>Camera</dd><dt><i>T</i><i>Y</i></dt><dd>Station, next song</dd><dt><i>M</i></dt><dd>Manual gears</dd><dt><i>F</i></dt><dd>Repair</dd><dt><i>R</i></dt><dd>Back on the road</dd><dt><i>V</i></dt><dd>Wipers</dd><dt><i>O</i></dt><dd>Photo</dd></dl></details>
+</dialog>
+<script type="module" src="./main.mjs"></script></html>

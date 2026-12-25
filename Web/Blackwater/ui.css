@@ -1,0 +1,59 @@
+#driveModes{display:flex;border-bottom:1px solid #ffffff36;margin:13px 0 0;gap:20px}
+#driveModes button{font:800 12px 'Segoe UI',sans-serif;letter-spacing:.045em;text-transform:uppercase;color:#bcc6d1;background:none;border:0;padding:8px 0 10px;white-space:nowrap}
+#driveModes button[aria-pressed=true]{border-bottom:3px solid #fb3549;color:white}
+#driveModes button:hover{color:white}
+.blackwater.playing #map{cursor:pointer;pointer-events:auto;touch-action:manipulation}
+.blackwater #timer{white-space:nowrap;letter-spacing:0;font-size:clamp(17px,2.5vh,26px)}
+.blackwater #lap{font-size:13px}
+body #atlas{background:#121c26;color:#f9f5e9;box-sizing:border-box;width:97vw;height:95dvh;max-width:none;max-height:none;margin:auto;position:fixed;inset:0;transform:none;padding:0;border:1px solid #35434e;border-radius:12px;overflow:hidden;white-space:normal}
+#atlas::backdrop{background:#060d17d9}
+#atlas[open]{display:flex;align-items:stretch}
+#atlas>.chart{flex:1;min-width:0;min-height:0;position:relative}
+#atlas>.side{padding:clamp(10px,2vw,26px);width:clamp(150px,18vw,262px);box-sizing:border-box;overflow:auto;display:flex;flex-direction:column;justify-content:center}
+#atlas .zoom{position:absolute;right:14px;top:14px;display:grid;grid-template-columns:44px 44px;gap:6px}
+#atlas .zoom button{margin:0;padding:9px 6px;text-align:center;background:#0f1b24ec;border-radius:9px;font-size:13px}
+#atlas #mapIn,#atlas #mapOut{font-size:24px;line-height:1;height:44px;padding:0}
+#atlas #mapMe,#atlas #mapAll{grid-column:1/3}
+#atlas #mapAll{background:#0f5a3c}
+#atlas .zoom button:hover{background:#314557}
+#atlas h2{font:italic 900 clamp(19px,2.2vw,34px) 'Segoe UI',sans-serif;margin:5px 0 12px}
+#atlas small{color:#ff6272;letter-spacing:.1em;font:800 11px Arial}
+#atlas p{color:#72e6d4;font:600 14px 'Segoe UI',Arial;min-height:2.8em}
+#atlas button{padding:12px 10px;font:700 14px 'Segoe UI',Arial;text-align:left;display:block;margin-top:6px;width:100%;background:#21313e;color:white;border:1px solid #ffffff21}
+#atlas button:disabled{opacity:.5}
+#atlas button:hover{background:#314557}
+#atlas #findStart{color:#ffb455}
+#atlas #closeAtlas{background:#df2239;text-align:center;text-transform:uppercase}
+#worldMap{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+@media(max-height:540px){#driveModes{margin:2px 0}#driveModes button{font-size:10px;padding:4px 0}#atlas button{padding:6px;font-size:12px}#atlas p{margin:4px 0;min-height:2.2em}#atlas h2{margin:2px 0}}
+@media(max-aspect-ratio:1/1){
+ #atlas[open]{flex-direction:column}
+ #atlas>.side{width:100%;padding:10px;flex-shrink:0;align-content:start;display:grid;gap:5px;grid-template-columns:1fr 1fr}
+ #atlas small{display:none}
+ #atlas p,#atlas h2{margin:0;min-height:0;font-size:14px}
+ #atlas button{padding:9px 7px;margin:0;font-size:12px;text-align:center}
+ #driveModes{margin-top:3px;gap:14px}
+ #driveModes button{font-size:10px;padding:6px 0}
+}
+@media(max-height:450px) and (orientation:landscape){#titlePage #kicker{display:none}}
+
+#townSelect{display:none}
+.blackwater #destination{position:relative;display:flex;align-items:center;gap:10px;cursor:pointer}
+.blackwater #destination:after{content:'';display:block;width:10px;height:10px;border:solid #ff384f;border-width:0 3px 3px 0;transform:rotate(45deg);flex-shrink:0;margin-right:6px}
+.blackwater #destination:is(:hover,:focus-within) #routeName{color:#ffad41}
+.blackwater #townSelect{display:block;cursor:pointer;position:absolute;inset:0;opacity:0;width:100%;height:100%;font:700 16px Segoe UI,sans-serif;color:white;background:#192634}
+#landmarks{width:100%;min-width:0;background:#21313e;color:white;border:1px solid #ffffff21;font:700 14px Segoe UI,sans-serif;padding:10px;margin-top:6px}
+@media(max-width:650px),(max-height:540px){#landmarks{font-size:12px;padding:5px;margin:0}}
+
+#atlas #sprintStart{background:#12605b}
+#atlas #sprintStart[hidden]{display:none}
+#atlas #sprintStart:hover{background:#197870}
+@media(max-height:420px) and (orientation:landscape){#atlas>.side{padding:8px;justify-content:flex-start}#atlas button{padding:5px;margin-top:3px}}
+#atlas [hidden]{display:none}
+
+#atlas #passStart{background:#c2561c}
+#atlas #mapKey{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:9px}
+#atlas #mapKey button{margin:0;padding:6px 7px;font-size:12px;display:flex;align-items:center;gap:7px;background:#192733}
+#atlas #mapKey button[aria-pressed=false]{opacity:.42}
+#mapKey i{all:unset;width:18px;height:18px;border-radius:50%;text-align:center;font:700 11px/18px 'Segoe UI Symbol','Segoe UI',sans-serif;color:#fff;flex:none}
+@media(max-height:600px){#atlas #mapKey button{padding:3px 5px;font-size:11px}#atlas #findStart,#atlas #sprintStart{display:none}}

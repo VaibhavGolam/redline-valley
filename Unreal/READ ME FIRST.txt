@@ -1,0 +1,83 @@
+﻿REDLINE VALLEY 0.10.0 - Racing and Driving Overhaul
+
+TO START
+1. Unzip the whole folder first. Do not run the game from inside the zip.
+2. Open RedlineValley.exe.
+   Windows may say it does not know the program: choose "More info", then "Run anyway".
+   It may install a Microsoft Visual C++ file the first time: allow it.
+3. You need Windows 10 or 11, 64-bit, and a graphics card with DirectX 12 (made for a laptop RTX 3050 or better).
+   If it is slow: Settings > Video > Graphics > Medium or Low.
+
+NEW IN 0.10
+Settings > Race controls tyres, ABS, traction control, stability control, practice and your ghost.
+Leave Solo start at Full stage to compete. Other starts are unranked practice. Choose a km and
+start or restart a solo drive. The start is capped to leave at least 300 m of road.
+Soft tyres heat up quickly. Hard lasts longer. Use Wet for a monsoon. Brake fade reduces stopping
+power when the discs get too hot. Lift off earlier to let them cool.
+
+Each road and direction has three sectors, a speed trap, a drift zone and an average speed zone.
+Keep sliding forward to build the zone multiplier up to x5. A wall hit breaks the chain.
+Pause to see the three best local scores. After your first full solo finish in 0.10, race your
+fastest recorded drive on that route. A positive delta means you are behind. Old best times stay.
+The ghost uses the recorded car model with your current garage parts. Conditions can differ.
+
+Pause or finish a solo drive and select Watch replay. C cycles through chase, roadside and orbit.
+Space pauses. Left / Right skip five seconds, Home rewinds to the start and Esc returns.
+The recording contains the player's motion only, up to one hour. It clears on the next drive.
+
+Settings > Camera provides mirror detail and refresh. Try Balanced and Auto first.
+Settings > Wheel supports Windows DirectInput driving wheels with X steering. Choose the pedal
+axes that match your driver. Button 1 is the handbrake. Force feedback is optional and requires
+a constant-force driver. Start at zero, then increase in small steps. Check pedals before racing.
+
+TO RACE FRIENDS (2 to 6 players)
+Everybody needs the same version of the game.
+If Windows asks about the network, choose Allow, on every computer.
+
+Same Wi-Fi or phone hotspot (easiest):
+  One player: Race friends > Host a race
+  The others: Race friends > Find on this Wi-Fi
+
+Over the internet:
+  1. Host: Race friends > Host a race > Copy the code. Send the same code to everybody.
+  2. Friends: copy the code, then Race friends > Join with a code.
+  3. If nothing happens after a few seconds: the friend chooses "Copy reply code" and sends it.
+     The host copies it and chooses "Paste reply code". Both keep the screen open.
+  The code holds your internet address. Send it only to friends.
+
+Then all pick a car and choose Ready. The race starts when everybody is ready.
+Some mobile and office networks block direct links. Use the same Wi-Fi or a hotspot then.
+
+KEYS
+W S A D drive, Space drift, C camera, T time of day, H horn, F3 FPS counter, Esc pause
+Z / X radio station, B next song
+
+NEW IN 0.9.0
+Ghat Legends: a short scene before each race (Enter skips it), rivals who talk to you on the way up,
+  and a special part from each one you beat. Fit it in the Garage: Power > Won part.
+Race friends: up to six players.
+Road hazards: landslides, fallen trees, streams over the road, potholes and cows in your lane.
+  A sign at the top of the screen warns you. Settings > Game > Road hazards turns them off.
+
+NEW IN 0.8.0
+Ghat Legends: twelve rivals, each on their own road. Beat one to take their place.
+Road: eight ghats, uphill and downhill.
+Radio: seven stations.
+Driver: man or woman, new faces, hair, clothes, racing gloves and shoes.
+Exhaust fire: fit a better engine, turbo, gearbox or exhaust in the Garage, then change gear or lift off.
+Handbrake: also stops the car when you go straight.
+Credits: click a name at the bottom of the main menu.
+
+MANUAL GEARS
+Press M. Hold the left mouse button: that is the clutch. Move the mouse like a real gear lever:
+  1  3  5
+  |--|--|
+  2  4  R
+Let go of the button and the clutch comes up. Keys 1-5, N and 0 (reverse) also work.
+
+GARAGE
+Every car now has its own parts, with its own names. A car you already changed keeps its choices, but they look different.
+
+TRAFFIC AND WEATHER
+Settings > Game has Traffic (Off, Light, Normal, Busy). There is no traffic in a race.
+Time of day "Day passes" goes from evening into night and morning, with fog at dusk and dawn. It never rains in fog.

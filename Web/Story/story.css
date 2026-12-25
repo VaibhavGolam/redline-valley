@@ -1,0 +1,131 @@
+#home #storyMode{background:linear-gradient(105deg,#ffc76a,#fd9744);color:#171819;border-color:#ffd389}
+#home #storyMode:hover{background:#ffe4a7}
+#home[data-screen=story]>:not(#storyPanel),.undercover #home .nav,.undercover #home .footer,.undercover #home .navBar,.undercover #prefs .field:has(#model),.undercover #prefs .field:has(#weather),.undercover #prefs .field:has(#hour),.undercover #prefs .field:has(#cycle),.undercover #prefs .field:has(#density){display:none!important}
+#storyPanel{
+ --amber:#ffbc65;--faint:#9ea9ba;--thin:#ffffff24;
+ position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#db9250 #11151d;
+ background:radial-gradient(ellipse at 15% 25%,#3f2832a6,transparent 54%),linear-gradient(155deg,#0b0c13ee,#0c121ce8),repeating-linear-gradient(125deg,#202730,#10151d 1px,#141920 5px);
+ color:#f7f4e9;font:500 15px/1.35 'Segoe UI',Arial,sans-serif;
+}
+.ucWrap{width:min(1080px,93%);margin:auto;padding:max(2.5vh,env(safe-area-inset-top)) 0 max(22px,env(safe-area-inset-bottom))}
+.ucHead,.ucTabs,.ucFoot,.ucRow,.ucStats{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.ucHead{padding-bottom:15px;border-bottom:1px solid var(--thin)}
+.ucLogo,.ucTitle{font:italic 1000 clamp(26px,3.1vw,46px)/1.02 'Arial Black','Segoe UI',Arial,sans-serif;text-transform:uppercase;letter-spacing:-.045em}
+.ucLogo{font-size:clamp(22px,2.6vw,36px)}
+.ucLogo span{color:var(--amber)}
+#storyPanel button{
+ color:#faf8f2;background:#ffffff08;border:1px solid #ffffff2e;padding:12px 17px;
+ font:800 12px/1.28 'Segoe UI',sans-serif;letter-spacing:.08em;text-transform:uppercase;
+ min-height:40px;transition:background .16s;
+}
+#storyPanel button span{font-size:11px;font-weight:600;letter-spacing:.05em;opacity:.77}
+#storyPanel button.ucHot{background:var(--amber);color:#15141a;border-color:#ffcd8d}
+#storyPanel button:hover:enabled{background:#fff0cb;color:#19171b}
+#storyPanel button:disabled{opacity:.5;cursor:default}
+.ucActions{display:flex;gap:8px}
+#storyPanel [data-uc=resetStory]{color:#ffce91;border-color:#ffbc6561;white-space:nowrap}
+#storyPanel [data-uc=resetStory]::before{content:"↺";font:700 18px/0 'Segoe UI Symbol',sans-serif;margin-right:7px;vertical-align:-1px}
+#storyPanel [data-uc=resetStory]:hover{background:var(--amber);color:#16171b}
+.ucReset{margin:auto;width:min(470px,92vw);padding:clamp(18px,3vw,30px);color:#fff6e8;background:linear-gradient(135deg,#242c39,#10151e);border:1px solid #ffffff32;border-top:3px solid var(--amber);box-shadow:0 24px 82px #0009;touch-action:pan-y}
+.ucReset::backdrop{background:#04060bd9}
+.ucReset .ucTitle{margin:8px 0;font-size:clamp(24px,4vw,34px)}
+.ucReset .ucCopy{margin:12px 0 22px;touch-action:pan-y}
+.ucReset button{flex:1;padding-inline:6px!important}
+#storyPanel [data-uc=erase]{border-color:#ff7b7666;color:#ffb4ad;background:#932d2d38}
+#storyPanel [data-uc=erase]:hover{background:#ae2635;color:#fff}
+@media(max-width:740px){
+ .ucHead{flex-wrap:wrap}
+ .ucHead .ucActions{flex:1;justify-content:flex-end}
+ #storyPanel .ucHead button{padding:8px;font-size:10px;letter-spacing:.035em}
+}
+@media(max-width:480px){
+ .ucHead .ucLogo{flex:1 0 100%;font-size:clamp(17px,5.45vw,24px)}
+ .ucHead .ucLogo span{display:inline}
+ .ucHead .ucActions button{flex:1}
+ .ucReset .ucActions{flex-direction:column}
+}
+.ucStats{padding:14px 0}
+.ucStats>div{flex:1;padding-left:14px;border-left:2px solid #ed9f5760;font:bold 21px/1.1 'Segoe UI',Arial}
+.ucTag{color:var(--amber);text-transform:uppercase;font:800 11px/1.45 'Segoe UI',Arial;letter-spacing:.15em}
+.ucStats .ucTag,.ucFoot .ucTag{color:var(--faint)}
+.ucTabs{gap:3px;margin-bottom:14px}
+.ucTabs button{flex:1}
+.ucSplit{display:grid;grid-template-columns:42fr 58fr;background:#121822;box-shadow:0 10px 50px #0004;border:1px solid var(--thin)}
+.ucBody{padding:clamp(20px,2vw,34px);background:linear-gradient(130deg,#202835d9,#10151e);display:flex;flex-direction:column;justify-content:center;gap:14px;min-width:0}
+.ucBody>button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:5px;text-align:left}
+.ucBody>button.ucHot{min-height:52px!important}
+.ucHero{position:relative;overflow:hidden;min-height:405px;background:#111926}
+.ucImage{background-image:url('cast.jpg');background-size:300% 300%;background-repeat:no-repeat;aspect-ratio:1;width:100%}
+.ucHero .ucImage{position:absolute;inset:0 auto auto 50%;width:auto;min-width:100%;height:100%;transform:translateX(-50%)}
+.ucLegend{position:absolute;inset:auto 0 0 0;padding:83px 7% 28px;background:linear-gradient(transparent,#090e18ef 62%,#080f18)}
+.ucLegend .ucTitle{font-size:clamp(24px,2.3vw,35px);margin:6px 0}
+.ucCopy,.ucLast{color:#d3dae4;font-size:clamp(14px,1.1vw,17px);line-height:1.48}
+.ucLine .ucCopy,.ucBlock .ucCopy{margin-top:4px}
+.ucLast{font-style:italic;font-size:14px;border-left:2px solid var(--amber);padding:2px 12px}
+.ucBlock{background:#0003;border:1px solid #ffffff1c;padding:13px 16px}
+.ucRoute{margin-top:11px;border-top:1px solid var(--thin);padding-top:9px;color:var(--amber)}
+.ucRoute .ucTag{color:var(--faint)}
+.ucRoute svg{width:100%;height:54px;display:block}
+.ucFoot{margin-top:12px}
+.ucReport{background:#16332f;color:#a6ffdb;border-left:3px solid #42dcac;padding:12px 16px;margin-bottom:10px}
+.ucRow{border-bottom:1px solid #ffffff15;padding-bottom:8px;min-width:0;font-weight:650}
+.ucRow:last-child{border:0;padding-bottom:0}
+.ucRow button{min-width:122px}
+.ucGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.ucGrid .ucTag{margin-top:7px}
+.ucWide .ucRow{padding:11px 0}
+#storyHud{position:fixed;z-index:2;top:max(74px,10vh);left:50%;transform:translateX(-50%);width:max-content;max-width:51vw;pointer-events:none;background:#101621e8;border:1px solid #ffffff34;padding:9px 24px;text-align:center;font:800 13px 'Segoe UI';letter-spacing:.08em;text-transform:uppercase;color:white}
+#storyMetric{color:#ffc16d;margin-top:3px}
+#storyLine{position:absolute;left:0;bottom:0;height:3px;background:#ffc16d}
+#storyHud.risk #storyMetric{color:#ff6e65}
+.undercover #notice{top:26vh}
+@media(max-width:800px){
+ .ucWrap{width:95%}
+ #storyPanel button{font-size:11px;padding:10px}
+ .ucBody{gap:11px;padding:16px}
+ .ucStats>div{font-size:17px;padding-left:7px}
+ .ucTag{font-size:10px;letter-spacing:.08em}
+ .ucGrid{grid-template-columns:repeat(3,1fr)}
+ #storyHud{font-size:11px;padding:6px 12px}
+}
+@media(max-width:640px){
+ .ucWrap{padding:12px 0 24px;width:93%}
+ .ucSplit{display:flex;flex-direction:column}
+ .ucHero{min-height:106px;display:flex;align-items:center;background:linear-gradient(115deg,#28222f,#10141e)}
+ .ucHero .ucImage{position:static;width:110px;min-width:110px;height:110px;transform:none}
+ .ucLegend{position:static;padding:8px 13px;background:none}
+ .ucLegend .ucTitle{font-size:20px}
+ .ucLegend .ucCopy{font-size:12px}
+ .ucLogo span{display:block}
+ .ucHead{padding-bottom:10px}
+ .ucStats{gap:3px;padding:12px 0}
+ .ucStats .ucTag{font-size:8px;letter-spacing:0}
+ .ucStats>div{font-size:14px;padding-left:4px}
+ #storyPanel .ucTabs button{padding:5px 3px;font-size:10px;letter-spacing:0}
+ .ucRow button{min-width:90px}
+ .ucBody>button{flex-wrap:wrap}
+ .ucGrid{grid-template-columns:repeat(2,1fr)}
+ .ucFoot .ucTag{max-width:44%}
+ #storyHud{top:max(12vh,94px);left:auto;transform:none;right:2vw;max-width:53vw;font-size:10px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #storyHud{top:44px;left:45%;right:auto;max-width:37vw;transform:translateX(-50%);font-size:9px;letter-spacing:.03em;padding:5px 8px}
+ .ucWrap{padding:10px 0}
+ .ucHead,.ucStats{padding-block:5px}
+ .ucTabs{margin-bottom:6px}
+ .ucLegend .ucTitle{font-size:18px}
+}
+#comms{position:fixed;left:2vw;top:26vh;display:flex;align-items:center;gap:11px;max-width:min(30vw,360px);padding:9px 13px 9px 9px;background:#0a101ce6;color:#f7f3ea;font:600 14px/1.3 'Segoe UI',sans-serif;border-left:3px solid #ffbc65;pointer-events:none;z-index:2}
+#comms .ucTag{color:#ffbc65;font-size:10px;margin-bottom:3px}
+#comms .ucImage{width:55px;flex:none}
+@media(max-width:780px),(max-height:550px){
+ #comms{font-size:11px;left:3vw;top:auto;bottom:38vh;padding:6px;max-width:38vw}
+ #comms .ucImage{display:none}
+ #comms .ucTag{font-size:8px}
+}
+@media(max-width:540px) and (orientation:portrait){
+ #comms{bottom:auto;top:21vh;max-width:70vw}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #comms{left:50%;bottom:11vh;transform:translateX(-50%);max-width:33vw}
+}
