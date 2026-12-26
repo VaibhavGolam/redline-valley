@@ -31,14 +31,20 @@ ARVTraffic::ARVTraffic()
 
 // ---- shapes
 
-ARVTraffic::FShape ARVTraffic::Load(const RVPack::FFile& File, const RVPack::FValues& Sections, const FVector2D& Patch)
+ARVTraffic::FShape ARVTraffic::Load(const RVPack::FFile& File, const RVPack::FValues& Sections, const FVector2D& Patch, const RVPack::FValues* Away, float AwaySize)
 {
-	static const TMap<FString, ECoat> Names = {{TEXT("paint"), ECoat::Paint}, {TEXT("glass"), ECoat::Glass}, {TEXT("surface"), ECoat::Surface}, {TEXT("picture"), ECoat::Picture}, {TEXT("brake"), ECoat::Brake}, {TEXT("head"), ECoat::Head}, {TEXT("glow"), ECoat::Glow}};
+	static const TMap<FString, ECoat> Names = {{TEXT("paint"), ECoat::Paint}, {TEXT("glass"), ECoat::Glass}, {TEXT("surface"), ECoat::Surface}, {TEXT("picture"), ECoat::Picture}, {TEXT("brake"), ECoat::Brake}, {TEXT("head"), ECoat::Head}, {TEXT("glow"), ECoat::Glow},
+		{TEXT("plaster"), ECoat::Plaster}, {TEXT("laterite"), ECoat::Laterite}, {TEXT("tile"), ECoat::Tile}, {TEXT("tin"), ECoat::Tin}, {TEXT("concrete"), ECoat::Concrete}, {TEXT("window"), ECoat::Window}};
 	FShape Out;
 	TArray<FRVMeshBuilder> Builders;
-	Builders.Reserve(Sections.Num() + 1);
-	for (const auto& E : Sections)
+	RVPack::FValues Both = Sections; // the full shape, then the plain one for far away
+	if (Away) Both.Append(*Away);
+	Builders.Reserve(Both.Num() + 1);
+	int32 Full = 0;
+	for (int32 e = 0; e < Both.Num(); ++e)
 	{
+		const auto& E = Both[e];
+		if (e == Sections.Num()) Full = Builders.Num();
 		const RVPack::FObj O = E->AsObject();
 		const ECoat* Coat = Names.Find(O->GetStringField(TEXT("kind")));
 		if (!Coat) continue;
@@ -79,11 +85,17 @@ ARVTraffic::FShape ARVTraffic::Load(const RVPack::FFile& File, const RVPack::FVa
 		case ECoat::Picture: M = Signs; break;
 		case ECoat::Glow: M = Bulb; break;
 		case ECoat::Shade: M = Shade; break;
+		case ECoat::Plaster: M = RVMaterials::Get(TEXT("MI_Plaster")); break;
+		case ECoat::Laterite: M = RVMaterials::Get(TEXT("MI_Laterite")); break;
+		case ECoat::Tile: M = RVMaterials::Get(TEXT("MI_Tile")); break;
+		case ECoat::Tin: M = RVMaterials::Get(TEXT("MI_Tin")); break;
+		case ECoat::Concrete: M = RVMaterials::Get(TEXT("MI_Plaster")); break;
+		case ECoat::Window: M = Windows; break;
 		default: break;
 		}
 		List.Emplace(&Builders[i], M);
 	}
-	Out.Mesh = List.Num() ? FRVMeshBuilder::Bake(this, List) : nullptr;
+	Out.Mesh = List.Num() ? FRVMeshBuilder::Bake(this, List, Full, AwaySize) : nullptr;
 	if (Out.Mesh) Held.Add(Out.Mesh);
 	return Out;
 }
@@ -180,6 +192,7 @@ void ARVTraffic::Build(ARVWorld* InWorld)
 	}
 	BuildFleet();
 	BuildLife();
+	BuildTown();
 	UE_LOG(LogTemp, Display, TEXT("Redline: traffic built in %.2f s, %d kinds, %d vehicles, %d lay-bys, %d parts"), FPlatformTime::Seconds() - T0, Kinds.Num(), Fleet.Num(), InWorld->Pads.Num(), Parts.Num());
 }
 
@@ -317,7 +330,7 @@ void ARVTraffic::BuildLife()
 	int32 Herd = 0;
 	for (double S = 700; S < T.Length() - 300; S += 1050 + 500 * R.FRand())
 	{
-		if (FMath::Abs(S - T.Spot()) < 90 || FMath::Abs(T.Bend(S)) > .22 || W->PadAt(S, 0)) continue;
+		if (T.InTown(S) || FMath::Abs(S - T.Spot()) < 90 || FMath::Abs(T.Bend(S)) > .22 || W->PadAt(S, 0)) continue;
 		if (RVHazards::All().ContainsByPredicate([&](const FRVHazard& H) { return FMath::Abs(H.S - S) < 90; })) continue;
 		const int32 Side = R.FRand() < .5f ? 1 : -1;
 		for (int32 i = 0; i < 1 + Herd % 2; ++i)
@@ -363,7 +376,7 @@ void ARVTraffic::BuildLife()
 	for (double S = 380; S < T.Length() - 200; S += 620 + 400 * R.FRand())
 	{
 		const int32 Side = W->IsWall(S, 1) ? 1 : W->IsWall(S, -1) ? -1 : 0;
-		if (!Side || W->PadAt(S, 0)) continue;
+		if (!Side || T.InTown(S) || W->PadAt(S, 0)) continue;
 		const int32 Troop = 1 + R.RandHelper(3);
 		for (int32 i = 0; i < Troop; ++i)
 		{
@@ -409,7 +422,7 @@ void ARVTraffic::Plan(const FRVCarState& P, const FRVCarSpec& Car, double Player
 	struct FOther { double S, Lane, W, L, V; int32 Dir, Id; bool bPass; };
 	TArray<FOther> All;
 	for (int32 i = 0; i < Fleet.Num(); ++i) if (const FMover& F = Fleet[i]; F.bOn) All.Add({F.S, F.Lane, Kinds[F.Kind].Wide, Kinds[F.Kind].Long, F.V, F.Dir, i, F.bPass});
-	All.Add({P.S, P.Side, Car.Width, Car.Length, FMath::Abs(PlayerV), PlayerV < 0 ? -1 : 1, -2, false});
+	All.Add({Here, Aside, Car.Width, Car.Length, FMath::Abs(PlayerV), PlayerV < 0 ? -1 : 1, -2, false});
 	for (int32 i = 0; i < Fleet.Num(); ++i)
 	{
 		FMover& F = Fleet[i];
@@ -485,17 +498,17 @@ double ARVTraffic::Room(const FRVCarState& P, const FRVCarSpec& Car) const
 	for (const FMover& F : Fleet)
 	{
 		if (!F.bOn) continue;
-		const double Q = F.S - P.S, L = Kinds[F.Kind].Long + Car.Length;
-		if (Q < 0 || Q > 70 || FMath::Abs(F.Lane - P.Side) > Kinds[F.Kind].Wide + Car.Width + .3) continue;
+		const double Q = F.S - Here, L = Kinds[F.Kind].Long + Car.Length;
+		if (Q < 0 || Q > 70 || FMath::Abs(F.Lane - Aside) > Kinds[F.Kind].Wide + Car.Width + .3) continue;
 		Most = FMath::Min(Most, FMath::Max(0.0, (F.Dir > 0 ? F.V : 0) + (Q - L - 6) * .55));
 	}
 	for (const FSolid& O : Solids)
 	{
-		const double Q = O.S - P.S;
+		const double Q = O.S - Here;
 		if (Q < 0 || Q > 40 || !O.IsHere()) continue;
 		const FVector2D C = FRVTrack::Get().At(O.S);
 		const double A = FRVTrack::Get().Angle(O.S), U = (O.X - C.X) * FMath::Cos(A) - (O.Z - C.Y) * FMath::Sin(A);
-		if (FMath::Abs(U - P.Side) < O.Wide + Car.Width + .3) Most = FMath::Min(Most, 4 + Q * .4);
+		if (FMath::Abs(U - Aside) < O.Wide + Car.Width + .3) Most = FMath::Min(Most, 4 + Q * .4);
 	}
 	return Most;
 }
@@ -537,7 +550,7 @@ void ARVTraffic::Meet(FRVCarState& P, const FRVCarSpec& Car, float Dt)
 	double Along, N; bool bSide;
 	for (FMover& F : Fleet)
 	{
-		if (!F.bOn || FMath::Abs(F.S - P.S) > 14) continue;
+		if (!F.bOn || FMath::Abs(F.S - Here) > 14 || FMath::Abs(Aside) > 14) continue;
 		const FKind& K = Kinds[F.Kind];
 		const double Hit = Touch(F.X, F.Z, F.A, F.V, K.Wide, K.Long, Along, bSide, N);
 		if (Hit < 0) continue;
@@ -583,7 +596,9 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 	ARVWorld* W = World.Get();
 	if (!W || !Kinds.Num()) return;
 	const FRVTrack& T = FRVTrack::Get();
-	if (Now.Drive != DriveSeen) { DriveSeen = Now.Drive; Restart(P.S); }
+	Here = P.S; Aside = P.Side;
+	if (FRVTrack::IsStreet(P.S)) { if (!T.MainAt(P.X, P.Z, Here, Aside)) { Here = P.Main; Aside = 99; } }
+	if (Now.Drive != DriveSeen) { DriveSeen = Now.Drive; Restart(Here); }
 	const bool bRun = Now.bMoving && Now.bOutside;
 	if (HerdShown != RVHazards::Live()) { HerdShown = RVHazards::Live(); for (const auto& E : Herds) E.Key->SetVisibility(E.Value == HerdShown); }
 	if (bRun) Clock += Dt;
@@ -594,7 +609,7 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 	{
 		const bool bWant = F.Order < Most && !(Now.bOncomingOnly && F.Dir > 0);
 		// Switched on in the middle of a drive: only out of sight.
-		if (bWant && !F.bOn && AmountSeen >= 0 && FMath::Abs(F.S - P.S) < 200) F.S += F.S < P.S ? -200 : 200;
+		if (bWant && !F.bOn && AmountSeen >= 0 && FMath::Abs(F.S - Here) < 200) F.S += F.S < Here ? -200 : 200;
 		F.bOn = bWant;
 	}
 	AmountSeen = Now.Amount;
@@ -609,7 +624,7 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 			FMover& F = Fleet[i];
 			if (!F.bOn) continue;
 			const FKind& K = Kinds[F.Kind];
-			const double Ahead = (P.S - F.S) * F.Dir, Dy = P.Side - F.Lane;
+			const double Ahead = (Here - F.S) * F.Dir, Dy = Aside - F.Lane;
 			double Want = (F.Limit + (F.bPass && F.Limit > 0 ? 2 : 0)) * (1 - .16 * W->Wetness()) * (1 - .2 * W->Misty());
 			for (int32 j = 0; j < Fleet.Num(); ++j)
 			{
@@ -639,7 +654,7 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 						if (Round == 0) Round = .01;
 						const double Past = 2 * Trouble->Half + K.Long + 6; // to the far end of it
 						auto Comes = [&](double S, double V, double Long) { const double Q = (S - F.S) * F.Dir; return Q > -Long - K.Long && Q < Gap + Past + Long + 12 + V * 3.2; };
-						bool bBusy = PlayerV * F.Dir < 1 && Comes(P.S, FMath::Max(0.0, -PlayerV * F.Dir), Car.Length) && !(FMath::Abs(PlayerV) < 1 && F.Waited > 4);
+						bool bBusy = PlayerV * F.Dir < 1 && Comes(Here, FMath::Max(0.0, -PlayerV * F.Dir), Car.Length) && !(FMath::Abs(PlayerV) < 1 && F.Waited > 4);
 						for (const FMover& B : Fleet) if (B.bOn && B.Dir != F.Dir && Comes(B.S, B.V, Kinds[B.Kind].Long)) { bBusy = true; break; }
 						if (Gap > 1 && bBusy)
 						{
@@ -664,7 +679,7 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 				if (F.Stuck > 2.5 && Round == 0)
 				{
 					// Over the middle if nobody is coming, else on the outside; only where it fits. Otherwise it waits.
-					const double Need = Car.Width + K.Wide + .6, Middle = P.Side - F.Dir * Need, Outer = P.Side + F.Dir * Need;
+					const double Need = Car.Width + K.Wide + .6, Middle = Aside - F.Dir * Need, Outer = Aside + F.Dir * Need;
 					auto Fits = [&](double Lane) { return FMath::Abs(Lane) + K.Wide <= 4.7; };
 					bool bFree = Fits(Middle);
 					for (int32 j = 0; bFree && j < Fleet.Num(); ++j)
@@ -696,9 +711,9 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 			F.V = FMath::Max(0.0, F.V + FMath::Clamp(Want - F.V, -9.0 * Dt, (K.bHeavy ? 1.6 : 2.7) * Dt));
 			F.S += Dt * F.V * F.Dir;
 			F.Spin = FMath::Fmod(F.Spin + Dt * F.V / K.Radius, UE_TWO_PI);
-			if (FMath::Abs(F.S - P.S) > Span / 2 + 5) { F.S += Span * FMath::RoundToDouble((P.S - F.S) / Span); F.bPass = false; F.Lane = F.Home; F.V = F.Cruise; F.Waited = 0; }
+			if (FMath::Abs(F.S - Here) > Span / 2 + 5) { F.S += Span * FMath::RoundToDouble((Here - F.S) / Span); F.bPass = false; F.Lane = F.Home; F.V = F.Cruise; F.Waited = 0; }
 			// Put down in the middle of one: beside it, not inside.
-			if (Trouble && Round != 0 && (Trouble->S - F.S) * F.Dir < Trouble->Half + K.Long && (F.Lane - Round) * F.Dir > .9 && FMath::Abs(F.S - P.S) > 130) F.Lane = Round;
+			if (Trouble && Round != 0 && (Trouble->S - F.S) * F.Dir < Trouble->Half + K.Long && (F.Lane - Round) * F.Dir > .9 && FMath::Abs(F.S - Here) > 130) F.Lane = Round;
 		}
 	}
 
@@ -710,7 +725,7 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 	PassNoise = 0;
 	for (FMover& F : Fleet)
 	{
-		const bool bShow = F.bOn && Now.bOutside && FMath::Abs(F.S - P.S) < 620 && F.S > -60 && F.S < T.Length() + 40;
+		const bool bShow = F.bOn && Now.bOutside && FMath::Abs(F.S - Here) < 620 && F.S > -60 && F.S < T.Length() + 40;
 		if (F.Root->IsVisible() != bShow) F.Root->SetVisibility(bShow, true);
 		if (!bShow) continue;
 		Place(F);
@@ -748,10 +763,11 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 		for (UPointLightComponent* L : Bulbs) { L->SetVisibility(Glow > 0); L->SetIntensity(float(1100 * Glow)); }
 	}
 
+	UpdateTown(P, Now, Dt, bRun, Night, Glow);
 	for (FWalker& G : Walkers)
 	{
 		const ARVWorld::FPad& Pad = W->Pads[G.Pad];
-		if (!bRun || FMath::Abs(Pad.S - P.S) > 160) continue;
+		if (!bRun || FMath::Abs(Pad.S - Here) > 160) continue;
 		if (G.Pause > 0) G.Pause -= Dt;
 		else G.At += G.Way * 1.22 * Dt;
 		if (G.At > G.To || G.At < G.From) { G.At = FMath::Clamp(G.At, G.From, G.To); G.Way = -G.Way; G.Pause = 2.5; }
@@ -765,7 +781,7 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 
 	// Kites circle over the valley while it is light and dry.
 	const bool bFly = Now.bOutside && Night < .4 && W->Rainfall() < .3;
-	const double Middle = FMath::RoundToDouble(P.S / 700) * 700;
+	const double Middle = FMath::RoundToDouble(Here / 700) * 700;
 	const FVector2D Over = T.At(FMath::Clamp(Middle, 0.0, T.Length()));
 	const double High = T.Height(FMath::Clamp(Middle, 0.0, T.Length()));
 	for (int32 i = 0; i < Birds.Num(); ++i)

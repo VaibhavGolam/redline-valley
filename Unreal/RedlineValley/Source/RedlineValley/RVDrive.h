@@ -26,6 +26,7 @@ struct FRVCarState
 	bool bManual = false, bClutch = false, bFinished = false, bHandbrake = false, bHighCam = false;
 	double Rpm = 900, Shift = 0, Roll = 0, Pitch = 0, Slope = 0, Time = 0, Travel = 0;
 	double Spin = 0, RearSpin = 0, WheelSlip = 0, Lift = 0, Lock = 0, Burn = 0;
+	double Main = 0; // the last place on the main road, for those who race along it
 	double ReverseHold = 0, Cooldown = 0, Drift = 0, Slip = 0, Damage = 0, Shock = 0, Side = 0;
 	// A slide in progress: direction, how fast the tail swings, and the reward for a clean one.
 	int32 Skid = 0;

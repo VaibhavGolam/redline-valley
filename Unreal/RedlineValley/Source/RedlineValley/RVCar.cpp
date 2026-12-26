@@ -660,6 +660,9 @@ bool ARVCar::RunTour(float DeltaSeconds)
 	}
 	// "pool7" looks at the nearest waterfall from 7 m away.
 	TestPool = W[2].StartsWith(TEXT("pool")) ? FCString::Atod(*W[2].Mid(4)) : W[2] == TEXT("slideback") ? -1 : W[2] == TEXT("slidemarks") ? -2 : 0;
+	TestAir = W[2].StartsWith(TEXT("air")) ? FCString::Atod(*W[2].Mid(3)) : 0; // "air90" looks down on the car from 90 m up
+	TestSee = FVector::ZeroVector; // "see-480:760:40" looks at a place from 40 m away, from the street side
+	if (TArray<FString> Q; W[2].StartsWith(TEXT("see")) && W[2].Mid(3).ParseIntoArray(Q, TEXT(":")) == 3) TestSee = FVector(FCString::Atod(*Q[0]), FCString::Atod(*Q[1]), FCString::Atod(*Q[2]));
 	bSlide = W[2].StartsWith(TEXT("slide"));
 	if (bSlide) P.V = 17;
 	if (TourSpeed > 0) P.V = TourSpeed;
@@ -771,6 +774,7 @@ void ARVCar::StartDrive()
 {
 	const bool bManual = bWantManual;
 	BookDrive();
+	FRVTrack::OpenStreets(Foe < 0 && !Link.IsUp()); // races keep to the main road
 	P = RVDrive::Start(StartS, CarIndex, Tune);
 	Wound();
 	OpenBooks();
@@ -1279,6 +1283,21 @@ void ARVCar::UpdateCamera(float Dt)
 		const FRVTrack& Q = FRVTrack::Get();
 		const FVector2D Began = Q.At(StartS + 6);
 		const FVector Aim = ToUE(P.X, P.Y + .3, P.Z), Stand = TestPool < -1 ? ToUE(Began.X, Q.Height(StartS + 6) + 4, Began.Y) : ToUE(P.X + 5 * FMath::Sin(P.A + .5), P.Y + 5, P.Z + 5 * FMath::Cos(P.A + .5));
+		ChaseCamera->SetWorldLocationAndRotation(Stand, (Aim - Stand).Rotation());
+	}
+	if (TestSee.Z > 0)
+	{
+		const FRVTrack& T = FRVTrack::Get();
+		FVector2D On = T.Middle; double Best = 1e18;
+		for (const FRVTrack::FStreet& Q : T.Streets()) for (double S = 0; S < (Q.Base ? Q.Long : T.Town); S += 6) { const FVector2D C = T.At(Q.Base + (Q.Base || !T.bDown ? S : T.Length() - S)); if (const double D = FVector2D::DistSquared(C, FVector2D(TestSee.X, TestSee.Y)); D < Best) { Best = D; On = C; } }
+		const FVector2D Off = (On - FVector2D(TestSee.X, TestSee.Y)).GetSafeNormal(), At = FVector2D(TestSee.X, TestSee.Y) + Off * TestSee.Z;
+		const double Y = World.IsValid() ? World->TownGround(At.X, At.Y, false) : P.Y;
+		const FVector Stand = ToUE(At.X, Y + 2.6 + TestSee.Z * .08, At.Y), Aim = ToUE(TestSee.X, Y + 3.4, TestSee.Y);
+		ChaseCamera->SetWorldLocationAndRotation(Stand, (Aim - Stand).Rotation());
+	}
+	if (TestAir > 0)
+	{
+		const FVector Aim = ToUE(P.X + FMath::Sin(P.A) * TestAir * .5, P.Y, P.Z + FMath::Cos(P.A) * TestAir * .5), Stand = ToUE(P.X - FMath::Sin(P.A) * TestAir, P.Y + TestAir, P.Z - FMath::Cos(P.A) * TestAir);
 		ChaseCamera->SetWorldLocationAndRotation(Stand, (Aim - Stand).Rotation());
 	}
 	if (double Gap; TestPool > 0 && World.IsValid()) if (const ARVWorld::FPool* Pool = World->NearPool(ToUE(P.X, P.Y, P.Z), Gap))

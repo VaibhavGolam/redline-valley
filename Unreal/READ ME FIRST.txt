@@ -1,4 +1,4 @@
-REDLINE VALLEY 0.12.0 - Vehicle Expansion
+REDLINE VALLEY 0.13.0 - Sawantwadi
 
 TO START
 1. Unzip the whole folder first. Do not run the game from inside the zip.
@@ -7,6 +7,16 @@ TO START
    It may install a Microsoft Visual C++ file the first time: allow it.
 3. You need Windows 10 or 11, 64-bit, and a graphics card with DirectX 12 (made for a laptop RTX 3050 or better).
    If it is slow: Settings > Video > Graphics > Medium or Low.
+
+NEW IN 0.13: THE TOWN OF SAWANTWADI
+Main menu > Roads > Sawantwadi to Amboli. 30 km: through the town, past the lake, then the whole ghat.
+The street plan, the lake (Moti Talav) and the height of the ground come from real map data. 50 side
+streets are open: turn off anywhere and drive around. The small map shows them.
+To find: the palace and Lester Gate by the lake, the ST bus stand, the wooden toy shops of Chitar Ali,
+the market, a temple, the college, the old jail, a petrol pump and the garden.
+The landmarks stand at their mapped places, but their shapes are our own drawing. Shop names are invented.
+In races against Legends and friends the side streets are closed. Friends need version 0.13 too.
+Map data (C) OpenStreetMap contributors, openstreetmap.org/copyright
 
 NEW IN 0.12: TEN NEW CARS AND YOUR OWN SET-UP
 25 cars. New: Konkan RS, Raigad 4x4, Vortex RX, Shogun R4, Thunder V8, Coastal GT, Sahyadri Classic,
@@ -20,7 +30,7 @@ Garage has three new sections and two new rows:
   Gears                   every gear and the final drive. The graph shows the old gears in grey, yours in gold
   Setup                   differential, camber and toe. The text under the list says what each one does
   Vinyl                   your own design: six layers, 18 shapes and your own words, on the sides or the top
-Friends see your design, engine and set-up. They need version 0.12 too.
+Friends see your design, engine and set-up.
 F puts the whole car back to factory. In Career each of these is paid for once; adjusting it is free.
 Cockpit: the steering wheel turns 270 degrees at most, and the hands move more calmly.
 On the road: the red ST bus is new, with its black window band, roof carrier, ladder and passengers.

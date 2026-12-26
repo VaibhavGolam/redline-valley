@@ -23,6 +23,7 @@
 #include "Misc/Parse.h"
 #include "HAL/IConsoleManager.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Async/ParallelFor.h"
 
 using namespace RV;
 
@@ -205,7 +206,8 @@ TArray<ARVWorld::FStep> ARVWorld::BuildSteps()
 {
 	TArray<FStep> Steps;
 	if (!FRVTrack::Get().IsValid()) return Steps;
-	Steps.Add({FString::Printf(TEXT("Laying %.0f km of road"), FRVTrack::Get().Length() / 1000), [this] { Clear(); IndexRoad(); FindPads(); FindFalls(); FindHazards(); BuildRoad(); }});
+	Steps.Add({FString::Printf(TEXT("Laying %.0f km of road"), FRVTrack::Get().Length() / 1000), [this] { Clear(); MeasureTown(); IndexRoad(); FindPads(); FindFalls(); FindHazards(); BuildRoad(); }});
+	if (FRVTrack::Get().Town > 0) Steps.Add({TEXT("Building Sawantwadi"), [this] { ARVTraffic::Survey(this); BuildTown(); }});
 	Steps.Add({TEXT("Raising the hills"), [this] { BuildTerrain(); }});
 	Steps.Add({TEXT("Planting the forest"), [this] { BuildFalls(); CommitPlants(); BuildHazards(); }});
 	Steps.Add({TEXT("Letting the traffic out"), [this] { SpawnTraffic(); }});
@@ -222,7 +224,7 @@ void ARVWorld::Clear()
 	Letters.Reset();
 	Pools.Reset(); Cones.Reset(); Streams.Reset();
 	for (auto& H : HazardParts) H.Reset();
-	Pieces.Reset(); Plants.Reset(); PlantReach.Reset(); Placed.Reset(); Pads.Reset(); Cells.Reset();
+	Pieces.Reset(); Plants.Reset(); PlantReach.Reset(); Placed.Reset(); Pads.Reset(); Cells.Reset(); Plots.Reset(); PlotGrid.Reset();
 	Traffic = nullptr;
 	// The old hills are a few hundred MB: hand them back before the new ones are made.
 	CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS, true);
@@ -616,6 +618,12 @@ void ARVWorld::IndexRoad()
 			for (int32 B = J - 1; B <= J + 1; ++B)
 				Cells.FindOrAdd(CellKey(A, B)).Add(Pt);
 	}
+	for (int32 k = 1; k < T.Streets().Num(); ++k) for (double S = T.Streets()[k].Base; S <= T.Streets()[k].Base + T.Streets()[k].Long; S += 4)
+	{
+		const FVector2D C = T.At(S);
+		const int32 I = FMath::FloorToInt(C.X / 40), J = FMath::FloorToInt(C.Y / 40);
+		for (int32 A = I - 1; A <= I + 1; ++A) for (int32 B = J - 1; B <= J + 1; ++B) Cells.FindOrAdd(CellKey(A, B)).Add({C.X, C.Y, T.Height(S), S});
+	}
 }
 
 bool ARVWorld::Nearest(double X, double Z, double& OutDist, double& OutY) const
@@ -674,7 +682,7 @@ void ARVWorld::FindPads()
 	// Placed by hand along Amboli's 15 km; the other roads get them at the same intervals.
 	TArray<FWant> Wants = {FWant{620, 0}, FWant{1900, 2}, FWant{3350, 1}, FWant{4460, 2}, FWant{5600, 0}, FWant{6900, 1}, FWant{8190, 0}, FWant{9630, 2}, FWant{11000, 1}, FWant{12500, 0}, FWant{13500, 2}, FWant{14200, 1}};
 	for (double S = 15400, Kind = 0; S < T.Length() - 600; S += 1250, Kind = Kind + 1) Wants.Add({S, int32(Kind) % 3});
-	Wants.RemoveAll([&](const FWant& W) { return W.S > T.Length() - 500; });
+	Wants.RemoveAll([&](const FWant& W) { return W.S > T.Length() - 500 || (T.Town > 0 && T.Out(W.S) < T.Town + 400); });
 	for (const FWant& Want : Wants)
 	{
 		const double Long = Want.Kind == 1 ? 20 : 16;
@@ -721,12 +729,14 @@ double ARVWorld::Level(double X, double Z, double H, bool* bOn) const
 
 double ARVWorld::GroundAt(double X, double Z, double Sink) const
 {
+	const double Share = TownShare(X, Z);
+	if (Share >= 1 || LakeBox.IsInside(FVector2D(X, Z)) || (RiverBox.bIsValid && RiverBox.IsInside(FVector2D(X, Z)) && FRVTrack::Get().Middle.X - X < 900)) return TownGround(X, Z, Sink > 0);
 	const double T = FRVTrack::Get().Terrain(X, Z);
 	double R, Y;
 	if (!Nearest(X, Z, R, Y)) return T;
 	// The road band covers this ground; sink it a little so the two never fight.
-	const double H = Level(X, Z, Band(T, Y, R)) - Sink * (1 - Smoothstep(30, 40, R));
-	return FMath::Min(H, Cone(X, Z));
+	const double H = Level(X, Z, Band(T, Y, R)) - Sink * (1 - Smoothstep(30, 40, R)) * (1 - Share);
+	return FMath::Lerp(FMath::Min(H, Cone(X, Z)), Share > 0 ? TownGround(X, Z, Sink > 0) : 0, Share);
 }
 
 // The same points and straight lines between them as BuildRoad makes.
@@ -747,7 +757,7 @@ double ARVWorld::Bank(double S, int32 Side, double U) const
 		{
 			if (k < 3) return Y - (k == 0 ? .02 : k == 1 ? .09 : .35);
 			const double W = Out(k), X = C.X + FMath::Cos(A) * W * Side, Z = C.Y - FMath::Sin(A) * W * Side;
-			const double Rough = (ValueNoise(X / 3.1, Z / 3.1) - .5) * 1.1 + (ValueNoise(X / 9.0, Z / 9.0) - .5) * 1.8;
+			const double Rough = ((ValueNoise(X / 3.1, Z / 3.1) - .5) * 1.1 + (ValueNoise(X / 9.0, Z / 9.0) - .5) * 1.8) * (T.Town > 0 ? .12 + .88 * Smoothstep(75, 150, Y) : 1);
 			return FMath::Min(Level(X, Z, Band(T.Terrain(X, Z), Y, W) + Rough * Smoothstep(7, 13, W) * (1 - Smoothstep(26, 40, W))), Cone(X, Z));
 		};
 		int32 k = 0;
@@ -795,7 +805,10 @@ void ARVWorld::BuildRoad()
 	constexpr int32 NL = UE_ARRAY_COUNT(Lat);
 	constexpr int32 Samples = 81;
 
-	for (double Start = -100; Start < L + 100; Start += 160)
+	TArray<double> Starts;
+	for (double Start = T.Town > 0 && !T.bDown ? T.Town : -100; Start < (T.Town > 0 && T.bDown ? L - T.Town - 160 : L + 100); Start += 160) Starts.Add(Start);
+	if (T.Town > 0 && T.bDown) Starts.Add(L - T.Town - 160);
+	for (const double Start : Starts)
 	{
 		const double MidS = Start + 80;
 		const FVector2D MidC = T.At(MidS);
@@ -858,7 +871,7 @@ void ARVWorld::BuildRoad()
 					else
 					{
 						// Uneven ground: a cut bank is never a smooth ramp.
-						const double Rough = (ValueNoise(X / 3.1, Z / 3.1) - .5) * 1.1 + (ValueNoise(X / 9.0, Z / 9.0) - .5) * 1.8;
+						const double Rough = ((ValueNoise(X / 3.1, Z / 3.1) - .5) * 1.1 + (ValueNoise(X / 9.0, Z / 9.0) - .5) * 1.8) * (T.Town > 0 ? .12 + .88 * Smoothstep(75, 150, Y) : 1);
 						H = FMath::Min(Level(X, Z, Band(T.Terrain(X, Z), Y, U) + Rough * Smoothstep(7, 13, U) * (1 - Smoothstep(26, 40, U))), Cone(X, Z));
 					}
 					Pos[n * NL + k] = P(X, H, Z);
@@ -1006,6 +1019,11 @@ void ARVWorld::BuildRoad()
 					Sweep(Stone, Wall, FVector2D(5.25, .2), FLinearColor::White);
 					Sweep(Concrete, Cap, FVector2D(5.25, .5), FLinearColor(.8f, .8f, .8f));
 				}
+				else if (T.Town > 0 && Y < 120 && Rise(S, Side) > -2.6)
+				{
+					// Level country: painted stones along the edge, no rail.
+					if (n % 3 == 0) { const float Old = .8f + .2f * Hash(n, int32(Start)); Props.EdgeStone(FTransform(FRotator(0, Rot.Yaw + 9 * (Hash(n, int32(Start) + 7) - .5f), 0), At0(5.28, -.04)), FVector(17, 12, 22), (n % 2 ? Hex(0xd8d2c4) : Hex(0x2a2a2a)) * Old, Hex(0x23272a)); }
+				}
 				else
 				{
 					// W-beam rail on posts. New sections shine a little, old ones are dull.
@@ -1033,6 +1051,7 @@ void ARVWorld::BuildRoad()
 					const int32 Left = FMath::RoundToInt((L - FMath::FloorToDouble((S + 2) / 1000) * 1000) / 1000);
 					FString Place = T.Info().Name, Rest;
 					Place.Split(TEXT(" "), &Place, &Rest);
+					if (T.Town > 0) Place = T.bDown ? T.Info().Foot : T.Info().Top; // between two places: the one ahead
 					auto Write = [&](const FString& Words, float Up, float Size)
 					{
 						UTextRenderComponent* W = NewObject<UTextRenderComponent>(this);
@@ -1086,12 +1105,12 @@ void ARVWorld::BuildTerrain()
 	const FRVTrack& T = FRVTrack::Get();
 	double BX0, BZ0, BX1, BZ1;
 	T.DemBounds(BX0, BZ0, BX1, BZ1);
-	constexpr double Tile = 320, Cell = 5;
-	constexpr int32 NC = int32(Tile / Cell);
+	constexpr double Tile = 320;
 
 	// Coarse road samples for distance checks.
 	TArray<FVector2D> Coarse;
 	for (double S = -100; S <= T.Length() + 100; S += 20) Coarse.Add(T.At(S));
+	for (int32 k = 1; k < T.Streets().Num(); ++k) for (double S = 0; S <= T.Streets()[k].Long; S += 20) Coarse.Add(T.At(T.Streets()[k].Base + S));
 	auto RoadDistance = [&](double X, double Z)
 	{
 		double Best = 1e18;
@@ -1111,11 +1130,16 @@ void ARVWorld::BuildTerrain()
 		const int32 i = int32(Key / 1000003), j = int32(Key % 1000003);
 		const double OX = BX0 + i * Tile, OZ = BZ0 + j * Tile;
 		const FVector Origin = ToUE(OX + Tile / 2, 0, OZ + Tile / 2);
+		// Finer between the houses, where the ground is seen from close by.
+		const bool bTown = T.Town > 0 && [&] { for (double A = 0; A <= Tile; A += 40) for (double B = 0; B <= Tile; B += 40) if (TownShare(OX + A, OZ + B) > 0) return true; return false; }();
+		const int32 NC = bTown ? 128 : 64;
+		const double Cell = Tile / NC;
 		const int32 W = NC + 3;
 		TArray<double> H; H.SetNum(W * W);
-		for (int32 b = 0; b < W; ++b)
-			for (int32 a = 0; a < W; ++a)
-				H[b * W + a] = GroundAt(OX + (a - 1) * Cell, OZ + (b - 1) * Cell);
+		ParallelFor(W, [&](int32 b)
+		{
+			for (int32 a = 0; a < W; ++a) H[b * W + a] = GroundAt(OX + (a - 1) * Cell, OZ + (b - 1) * Cell);
+		});
 		auto HAt = [&](int32 a, int32 b) { return H[(b + 1) * W + (a + 1)]; };
 		const double D00 = RoadDistance(OX, OZ), D10 = RoadDistance(OX + Tile, OZ), D01 = RoadDistance(OX, OZ + Tile), D11 = RoadDistance(OX + Tile, OZ + Tile);
 		auto Away = [&](double X, double Z) { const double U = (X - OX) / Tile, V = (Z - OZ) / Tile; return FMath::Lerp(FMath::Lerp(D00, D10, U), FMath::Lerp(D01, D11, U), V); };
@@ -1130,7 +1154,16 @@ void ARVWorld::BuildTerrain()
 				const FVector Nrm = FVector(-GX, -GZ, 1).GetSafeNormal(); // game (x, z) -> Unreal (X, Y)
 				double RD = 100, RY;
 				if (!Nearest(X, Z, RD, RY)) RD = 100;
-				const FGround G = GroundKind(X, Z, Y, RD);
+				FGround G = GroundKind(X, Z, Y, RD);
+				if (T.Town > 0)
+				{
+					// The low country: red earth in the town, fields and groves outside it.
+					const float Flat = 1 - float(Smoothstep(75, 170, Y));
+					const float Lived = bTown ? 1 - float(Smoothstep(25, 60, RD)) : 0;
+					G.Forest *= 1 - .75f * Flat;
+					G.Rock *= 1 - Flat;
+					G.Soil += .04f * Lived - .05f;
+				}
 				Idx[b * (NC + 1) + a] = Land.AddRaw(ToUE(X, Y, Z) - Origin, Nrm, G.Rock, G.Forest, G.Soil, 1 - float(Smoothstep(260, 520, Away(X, Z))));
 			}
 		for (int32 b = 0; b < NC; ++b)
@@ -1166,6 +1199,14 @@ void ARVWorld::BuildTerrain()
 				if (Rng.FRand() < .2f + .5f * float(Smoothstep(.5, .75, ValueNoise(TX / 60, TZ / 60)))) continue;
 				double RD = 100, RY;
 				if (Nearest(TX, TZ, RD, RY) && RD < 9.5) continue;
+				if (T.Town > 0)
+				{
+					if (OnWater(TX, TZ, 4)) continue;
+					// Fields between the groves in the low country, a tree here and there among the houses.
+					const double Open = 1 - Smoothstep(80, 170, HAt(FMath::Clamp(int32((TX - OX) / Cell), 0, NC), FMath::Clamp(int32((TZ - OZ) / Cell), 0, NC)));
+					if (Rng.FRand() < Open * (bTown && RD < 60 ? .8 : .25 + .72 * Smoothstep(.4, .6, ValueNoise(TX / 130 + 9, TZ / 130)))) continue;
+					if (Built(TX, TZ) < 2.5) continue;
+				}
 				if (bool bPad = false; RD < 30) { Level(TX, TZ, 0, &bPad); if (bPad) continue; }
 				const double Gone = Away(TX, TZ);
 				if (Gone > 560) continue;
@@ -1191,7 +1232,8 @@ void ARVWorld::BuildTerrain()
 				const double TX = X + (Low.FRand() - .5) * 3, TZ = Z + (Low.FRand() - .5) * 3;
 				const float Pick = Low.FRand(), Size = Low.FRand(), Yaw = Low.FRand() * 360;
 				double RD, RY;
-				if (!Nearest(TX, TZ, RD, RY) || RD < 21 || RD > 39 || ValueNoise(TX / 9, TZ / 9) < .3f) continue;
+				if (!Nearest(TX, TZ, RD, RY) || RD < (bTown ? 11 : 21) || RD > 39 || ValueNoise(TX / 9, TZ / 9) < (bTown ? .62f : .3f)) continue;
+				if (T.Town > 0 && (OnWater(TX, TZ, 3) || Built(TX, TZ) < .5)) continue;
 				const int32 a = FMath::Clamp(int32((TX - OX) / Cell), 0, NC), b = FMath::Clamp(int32((TZ - OZ) / Cell), 0, NC);
 				const double GX = (HAt(a + 1, b) - HAt(a - 1, b)) / (2 * Cell), GZ = (HAt(a, b + 1) - HAt(a, b - 1)) / (2 * Cell), Steep = FMath::Sqrt(GX * GX + GZ * GZ);
 				if (Steep > 1.4) continue;

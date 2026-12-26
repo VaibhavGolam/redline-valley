@@ -126,7 +126,7 @@ FDaily Daily(int64 Day)
 	for (int32 i = 0; i < 4; ++i) R.FRand();
 	// A different kind every day of four, a random road.
 	D.Kind = FDaily::EKind(Day % 4);
-	D.Ghat = R.RandHelper(FRVTrack::Ghats().Num());
+	D.Ghat = R.RandHelper(8); // the ghats alone, without the long way from the town
 	D.bDown = R.RandHelper(2) == 1;
 	const FRVGhat& G = FRVTrack::Ghats()[D.Ghat];
 	const FString Road = G.Second ? FString(G.Name) : FString(G.Name) + (D.bDown ? TEXT(", downhill") : TEXT(", uphill"));

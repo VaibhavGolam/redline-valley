@@ -143,6 +143,48 @@ namespace
 	}
 }
 
+namespace
+{
+	// Among streets a car may be wherever one of them or a crossing has room for it. Finds the one it is on now,
+	// and the edge that holds it when none has room: the line (C, A) and how far from it the kerb runs.
+	void Bounds(const FRVCarState& P, double Width, double Length, double& S, FVector2D& C, double& A, double& Edge)
+	{
+		const FRVTrack& T = FRVTrack::Get();
+		FRVTrack::FHits Near;
+		T.Around(P.X, P.Z, Near);
+		auto Reach = [&](double Way) { return Width * FMath::Abs(FMath::Cos(P.A - Way)) + Length * FMath::Abs(FMath::Sin(P.A - Way)); };
+		const int32 Now = T.Which(S);
+		int32 Best = -1, Mine = -1; double Most = -1e9, Own = -1e9;
+		for (int32 i = 0; i < Near.Num(); ++i)
+		{
+			const FRVTrack::FHit& H = Near[i];
+			if (H.bPast || (H.Street && !T.StreetsOpen() && H.Street != Now)) continue;
+			const double Room = T.Kerb(H.S) - Reach(T.Angle(H.S)) - FMath::Abs(H.Side);
+			if (H.Street == Now) { Mine = i; Own = Room; }
+			// With room on several, the one that runs the way the car points.
+			const double Score = FMath::Min(Room, .01) * 100 + (Room > 0 ? FMath::Abs(FMath::Cos(P.A - T.Angle(H.S))) + (H.Street == Now ? .25 : 0) : 0);
+			if (Score > Most) { Most = Score; Best = i; }
+		}
+		auto Take = [&](int32 i) { S = Near[i].S; C = T.At(S); A = T.Angle(S); Edge = T.Kerb(S); };
+		if (Best >= 0 && Most > 0) { Take(Best); return; }
+		// No street has room: is it on the open ground of a crossing?
+		double Wide = -1e9; const FRVTrack::FCross* On = nullptr;
+		if (T.StreetsOpen()) for (const FRVTrack::FCross& Q : T.Crossings())
+		{
+			const double Dx = P.X - Q.X, Dz = P.Z - Q.Z, Far = FMath::Sqrt(Dx * Dx + Dz * Dz);
+			if (Far > 40) continue;
+			const double Room = Q.R - Reach(FMath::Atan2(-Dz, Dx)) - Far;
+			if (Room > Wide) { Wide = Room; On = &Q; }
+		}
+		if (Best >= 0) Take(Best);
+		const double Short = Best >= 0 ? Most / 100 : -1e9;
+		if (!On || Wide <= Short) return;
+		C = FVector2D(On->X, On->Z);
+		A = FMath::Atan2(-(P.Z - On->Z), P.X - On->X);
+		Edge = On->R;
+	}
+}
+
 const FRVCarSpec& RVDrive::Spec(const FRVCarState& P) { return FRVFleet::Get().Car(P.Car); }
 
 namespace { FRVCarState Bare(int32 Car, const FRVTune& Tune) { FRVCarState P; P.Car = Car; P.Tune = Tune; return P; } }
@@ -164,6 +206,7 @@ FRVCarState RVDrive::Start(double S, int32 Car, const FRVTune& Tune)
 	P.S = S; P.A = A;
 	P.Y = T.Height(S);
 	P.Slope = FMath::Atan(T.Grade(S));
+	P.Main = FRVTrack::IsStreet(S) ? 0 : S;
 	// Drive on the left, as in India.
 	P.X = C.X + 2.15 * FMath::Cos(A);
 	P.Z = C.Y - 2.15 * FMath::Sin(A);
@@ -235,7 +278,7 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	P.bHighCam = TwinCam(P) && !Rev && P.Gear > 0 && !P.bClutch && P.Shift < .075 && P.Gas > .42 && P.Rpm > (P.bHighCam ? 4620 : 4900);
 	P.Lift = Follow(P.Lift, P.bHighCam ? 1 : 0, P.bHighCam ? 19 : 28, D);
 	const bool Hand = K.Handbrake;
-	const bool Off = FMath::Abs(P.Side) > 3.95;
+	const bool Off = FMath::Abs(P.Side) > T.Half(P.S) - .95;
 	P.bHandbrake = Hand;
 	// A cable locks the rear wheels quickly. In a straight line they drag the car to a stop from any
 	// speed, leaving two black lines; with the wheel turned the tail comes round.
@@ -410,13 +453,14 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 		const double A = T.Angle(S);
 		S += ClampAbs((P.X - C.X) * FMath::Sin(A) + (P.Z - C.Y) * FMath::Cos(A), .8);
 	}
-	const FVector2D C = T.At(S);
-	const double A = T.Angle(S);
+	FVector2D C = T.At(S);
+	double A = T.Angle(S), Edge = T.Kerb(S);
+	if (T.InTown(S)) Bounds(P, Width, Length, S, C, A, Edge);
 	P.Side = (P.X - C.X) * FMath::Cos(A) - (P.Z - C.Y) * FMath::Sin(A);
 	// Project the footprint onto the road normal. A sideways car touches
 	// the barrier earlier than a car travelling parallel to it.
 	const double AngleDiff = Wrap(P.A - A), Sn = FMath::Sin(AngleDiff), Cs = FMath::Cos(AngleDiff);
-	const double Limit = 4.93 - Width * FMath::Abs(Cs) - Length * FMath::Abs(Sn);
+	const double Limit = Edge - Width * FMath::Abs(Cs) - Length * FMath::Abs(Sn);
 	if (FMath::Abs(P.Side) < Limit - (Leaving ? .32 : .1)) P.Wall = 0;
 	if (FMath::Abs(P.Side) > Limit)
 	{
@@ -454,21 +498,47 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 			LetGo(P);
 			if (bJustHit) P.Lost = FMath::RoundToInt((Initial - FMath::Abs(P.V)) * 3.6);
 		}
-		P.Side = N * (4.93 - Width * FMath::Abs(FMath::Cos(P.A - A)) - Length * FMath::Abs(FMath::Sin(P.A - A)));
+		P.Side = N * (Edge - Width * FMath::Abs(FMath::Cos(P.A - A)) - Length * FMath::Abs(FMath::Sin(P.A - A)));
 		P.X = C.X + P.Side * FMath::Cos(A);
 		P.Z = C.Y - P.Side * FMath::Sin(A);
 	}
 
-	if (S < 0)
+	const bool bStreet = FRVTrack::IsStreet(S);
+	if (bStreet)
+	{
+		// A closed street ends at its barrier; at an open end the crossing takes over.
+		const FRVTrack::FStreet& R = T.Streets()[T.Which(S)];
+		for (int32 End = 0; End < 2; ++End)
+		{
+			const double Over = R.Shut[End] ? (End ? S - (R.Base + R.Long - Length - 1.4) : R.Base + Length + 1.4 - S) : 0;
+			if (Over <= 0) continue;
+			const int32 To = End ? 1 : -1;
+			P.X -= To * Over * FMath::Sin(T.Angle(S)); P.Z -= To * Over * FMath::Cos(T.Angle(S)); S -= To * Over;
+			const double Closing = To * (P.V * FMath::Cos(P.A - T.Angle(S)) - P.Lat * FMath::Sin(P.A - T.Angle(S)));
+			if (Closing > 1.5 && P.Cooldown <= 0) { P.Cooldown = .38; P.ImpactForce = FMath::Min(1.0, Closing / 12); P.Impacts++; CollisionCost(P, Closing); }
+			if (Closing > 0) { P.V *= -.12; P.Lat = 0; P.Yaw = 0; LetGo(P); }
+		}
+		P.S = FMath::Clamp(S, R.Base, R.Base + R.Long);
+	}
+	else if (S < 0)
 	{
 		P.X -= S * FMath::Sin(A); P.Z -= S * FMath::Cos(A);
 		S = 0; P.V = P.Lat = 0;
 	}
-	P.S = P.Travel = FMath::Min(L, S);
+	if (!bStreet) P.S = P.Main = P.Travel = FMath::Min(L, S);
 	P.Y = T.Height(P.S);
 	P.Slope = FMath::Atan(T.Grade(P.S) * Cs / (1 - P.Side * ClampAbs(Wrap(T.Angle(S + 2) - T.Angle(S - 2)) / 4, .1)));
+	if (T.InTown(P.S))
+	{
+		const FVector2D On = T.At(P.S);
+		P.Side = (P.X - On.X) * FMath::Cos(T.Angle(P.S)) - (P.Z - On.Y) * FMath::Sin(T.Angle(P.S));
+		// Across a crossing the car follows the sheet that joins its streets.
+		const double Fx = FMath::Sin(P.A) * 1.4, Fz = FMath::Cos(P.A) * 1.4;
+		P.Y = T.Surface(P.X, P.Z, P.Y);
+		P.Slope = FMath::Atan((T.Surface(P.X + Fx, P.Z + Fz, P.Y) - T.Surface(P.X - Fx, P.Z - Fz, P.Y)) / 2.8);
+	}
 	if (Speed > .1 || P.Time > 0) P.Time += D;
-	if (S >= L) { P.bFinished = true; P.V = P.Lat = 0; }
+	if (!bStreet && S >= L) { P.bFinished = true; P.V = P.Lat = 0; }
 }
 
 // The same script as Unreal/tools/check-drive.mjs. Steering follows the road, with a lane
@@ -595,14 +665,68 @@ void RVDrive::Trace(const FString& File)
 	FFileHelper::SaveStringToFile(Out, *File);
 }
 
+namespace
+{
+	// Drives about the town at random, bumping into everything: the car must never leave the streets, jump or drop.
+	FString Wander()
+	{
+		const FRVTrack& T = FRVTrack::Get();
+		const int32 Num = T.Streets().Num();
+		TArray<FString> Bad; Bad.SetNum(Num);
+		TArray<int32> Changes; Changes.SetNumZeroed(Num);
+		TArray<double> Far; Far.SetNumZeroed(Num);
+		TArray<int32> Hits; Hits.SetNumZeroed(Num);
+		ParallelFor(Num, [&](int32 k)
+		{
+			FRandomStream R(k * 31 + 5);
+			const FRVTrack::FStreet& Q = T.Streets()[k];
+			FRVCarState P = RVDrive::Start(Q.Base + FMath::Min(Q.Long, k ? 1e9 : T.Town) * .5 + (k ? 0 : T.bDown ? T.Length() - T.Town : 0), k % FRVFleet::Get().Cars.Num());
+			double Want = 0, Until = 0, Still = 0, Back = 0; int32 Street = T.Which(P.S);
+			for (int32 n = 0; n < 120 * 150 && !P.bFinished; ++n)
+			{
+				const double Now = n / 120.0;
+				if (Now > Until) { Until = Now + R.FRandRange(1.5f, 6.f); Want = R.FRandRange(-1.f, 1.f); }
+				FRVInput K;
+				// Mostly along the street, sometimes straight at whatever is beside it.
+				const double Way = FMath::Cos(P.A - T.Angle(P.S)) >= 0 ? 0 : UE_DOUBLE_PI;
+				K.Steer = FMath::Abs(Want) > .55 ? float(Want) : float(FMath::Clamp(-2 * (Wrap(T.Angle(P.S + (Way ? -7 : 7)) + Way - P.A) - (Way ? -1 : 1) * P.Side * .08), -1.0, 1.0));
+				Still = FMath::Abs(P.V) < .6 ? Still + 1 / 120.0 : 0;
+				if (Still > 1) { Back = Now + 1.6; Still = 0; }
+				K.Throttle = Now > Back && P.V < 15 ? 1 : 0; K.Brake = Now < Back ? 1 : 0;
+				const FRVCarState Was = P;
+				RVDrive::Step(P, K, 1.0 / 120);
+				P.Damage = 0;
+				const double Moved = FMath::Sqrt(FMath::Square(P.X - Was.X) + FMath::Square(P.Z - Was.Z)), Rose = FMath::Abs(P.Y - Was.Y);
+				Far[k] += Moved;
+				if (T.Which(P.S) != Street) { Street = T.Which(P.S); Changes[k]++; }
+				bool bOn = false;
+				FRVTrack::FHits Near; T.Around(P.X, P.Z, Near);
+				for (const FRVTrack::FHit& H : Near) bOn |= FMath::Abs(H.Side) < T.Kerb(H.S) + .1;
+				for (const FRVTrack::FCross& C : T.Crossings()) bOn |= FMath::Square(C.X - P.X) + FMath::Square(C.Z - P.Z) < FMath::Square(C.R + .1);
+				if (!FMath::IsFinite(P.X + P.Y + P.V) || Moved > .75 || Rose > .09 || (!bOn && T.InTown(P.S)))
+				{
+					if (Bad[k].Len() < 260) Bad[k] += FString::Printf(TEXT(" [street %d s %.1f side %.1f at %.0f,%.0f: moved %.2f rose %.2f%s]"), T.Which(P.S), P.S - T.Streets()[T.Which(P.S)].Base, P.Side, P.X, P.Z, Moved, Rose, bOn ? TEXT("") : TEXT(" OFF"));
+					if (!FMath::IsFinite(P.X)) break;
+				}
+			}
+			Hits[k] = P.Impacts;
+		});
+		FString Out; int32 Worse = 0, Turns = 0, Knocks = 0; double Km = 0;
+		for (int32 k = 0; k < Num; ++k) { Turns += Changes[k]; Km += Far[k] / 1000; Knocks += Hits[k]; if (!Bad[k].IsEmpty()) { ++Worse; Out += FString::Printf(TEXT("wander %d:%s\n"), k, *Bad[k]); } }
+		return Out + FString::Printf(TEXT("%s wander: %d drives, %.0f km, %d turns into other streets, %d knocks, %d drives with a fault\n"), *T.Key(), Num, Km, Turns, Knocks, Worse);
+	}
+}
+
 void RVDrive::TraceRoads(const FString& File)
 {
 	FString Out;
 	const TArray<FRVCarSpec>& Cars = FRVFleet::Get().Cars;
 	for (int32 r = 0; r < FRVTrack::Ghats().Num() * 2; ++r)
 	{
+		if (FString Only; FParse::Value(FCommandLine::Get(), TEXT("rvroad="), Only) && Only != FRVTrack::Ghats()[r / 2].Key) continue;
 		FRVTrack::Open(r / 2, r % 2 != 0);
 		const FRVTrack& T = FRVTrack::Get();
+		if (T.StreetsOpen()) Out += Wander();
 		FString Lines[4];
 		ParallelFor(4, [&](int32 i)
 		{

@@ -287,6 +287,9 @@ void ARVHUD::DrawHUD()
 		RoadSeen = T.Serial;
 		Road.Reset();
 		if (T.IsValid()) for (double S = 0; S <= T.Length(); S += 12) Road.Add(T.At(S));
+	Lanes.Reset();
+	for (int32 k = 1; k < T.Streets().Num(); ++k) { TArray<FVector2D>& Q = Lanes.AddDefaulted_GetRef(); const FRVTrack::FStreet& E = T.Streets()[k]; const int32 N = FMath::Max(1, FMath::CeilToInt32(E.Long / 14)); for (int32 i = 0; i <= N; ++i) Q.Add(T.At(E.Base + E.Long * i / N)); }
+	if (T.Lake.Num()) { TArray<FVector2D>& Q = Lanes.AddDefaulted_GetRef(); Q = T.Lake; Q.Add(FVector2D(T.Lake[0])); } // the last one is the shore
 	}
 	if (Car->bHideHud) return;
 	const float Base = FMath::Max(.45f, FMath::Min(Canvas->ClipY / 1080.f, Canvas->ClipX / 1500.f));
@@ -574,12 +577,11 @@ void ARVHUD::DrawMap()
 	// Heading up, 330 m to the rim. The road is clipped to the disc.
 	const double Heading = Car->ViewHeading(), C = FMath::Cos(Heading), S = FMath::Sin(Heading), Scale = R / 330;
 	auto On = [&](const FVector2D& Q) { const double X = Q.X - P.X, Z = Q.Y - P.Z; return FVector2D(-(X * C - Z * S), -(X * S + Z * C)) * Scale; };
-	auto Draw = [&](double From, double To, float Thick, const FLinearColor& Col)
+	auto Lay = [&](const TArray<FVector2D>& Line, int32 I0, int32 I1, float Thick, const FLinearColor& Col)
 	{
-		const int32 I0 = FMath::Clamp(int32(From / 12), 0, Road.Num() - 1), I1 = FMath::Clamp(int32(To / 12) + 1, 0, Road.Num() - 1);
 		for (int32 i = I0; i < I1; ++i)
 		{
-			FVector2D A = On(Road[i]), B = On(Road[i + 1 < Road.Num() ? i + 1 : i]);
+			FVector2D A = On(Line[i]), B = On(Line[i + 1 < Line.Num() ? i + 1 : i]);
 			if (A.Size() > R && B.Size() > R) continue;
 			for (int32 k = 0; k < 2; ++k)
 			{
@@ -589,11 +591,18 @@ void ARVHUD::DrawMap()
 			Canvas->K2_DrawLine((FVector2D(CX, CY) + A) * U, (FVector2D(CX, CY) + B) * U, Thick * U, Col);
 		}
 	};
+	auto Draw = [&](double From, double To, float Thick, const FLinearColor& Col) { Lay(Road, FMath::Clamp(int32(From / 12), 0, Road.Num() - 1), FMath::Clamp(int32(To / 12) + 1, 0, Road.Num() - 1), Thick, Col); };
 	if (Road.Num() > 1)
 	{
+		if (T.InTown(P.S) || T.Out(P.Main) < T.Town + 400)
+		{
+			const int32 Num = Lanes.Num() - (T.Lake.Num() ? 1 : 0);
+			if (Lanes.Num() > Num) Lay(Lanes[Num], 0, Lanes[Num].Num() - 1, 5, FLinearColor(.09f, .36f, .56f));
+			if (T.StreetsOpen()) for (int32 Pass = 0; Pass < 2; ++Pass) for (int32 k = 0; k < Num; ++k) Lay(Lanes[k], 0, Lanes[k].Num() - 1, Pass ? 4 : 7.5f, Pass ? FLinearColor(.42f, .43f, .4f) : FLinearColor(.02f, .03f, .03f, .9f));
+		}
 		Draw(0, T.Length(), 11, FLinearColor(.02f, .03f, .03f, .9f));
 		Draw(0, T.Length(), 6.5f, Cream);
-		Draw(P.S, P.S + 700, 6.5f, FLinearColor(FColor(0xff, 0x52, 0x5f)));
+		Draw(P.Main, P.Main + 700, 6.5f, FLinearColor(FColor(0xff, 0x52, 0x5f)));
 	}
 	Picture(TEXT("ring"), CX - D / 2, CY - D / 2, D, D);
 	for (const FRVHazard& Z : RVHazards::All())
@@ -640,9 +649,9 @@ void ARVHUD::DrawDriving()
 	Picture(TEXT("fade"), 0, 30, 620, 124, FLinearColor(.004f, .006f, .012f, .82f));
 	Text(Fmt(P.Time), 44, 30, 50, Cream, EFace::Heavy, EAlign::Left, true);
 	if (Car->BestHere() > 0) Text(TEXT("best ") + Fmt(Car->BestHere()), 250, 56, 19, Dim, EFace::Bold, EAlign::Left, true);
-	const double Long = FMath::Max(1.0, T.Length()), Done = FMath::Clamp(P.S / Long, 0.0, 1.0);
+	const double Long = FMath::Max(1.0, T.Length()), Done = FMath::Clamp(P.Main / Long, 0.0, 1.0);
 	const float NameWide = Text(T.Info().Name, 46, 92, 21, Gold, EFace::Heavy, EAlign::Left, true);
-	Text(FString::Printf(TEXT("%.1f km left   %.0f m   %+.0f%%"), FMath::Max(0.0, Long - P.S) / 1000, P.Y, T.IsValid() ? T.Grade(P.S) * 100 : 0), 62 + NameWide, 94, 19, Cream, EFace::Bold, EAlign::Left, true);
+	Text(FString::Printf(TEXT("%.1f km left   %.0f m   %+.0f%%"), FMath::Max(0.0, Long - P.Main) / 1000, P.Y, T.IsValid() ? T.Grade(P.S) * 100 : 0), 62 + NameWide, 94, 19, Cream, EFace::Bold, EAlign::Left, true);
 	Fill(46, 128, 400, 5, FLinearColor(1, 1, 1, .2f));
 	Fill(46, 128, 400 * Done, 5, Red);
 	Picture(TEXT("dot"), 46 + 400 * Done - 8, 122.5f, 16, 16, Cream);
@@ -669,9 +678,9 @@ void ARVHUD::DrawDriving()
 			else if(Run.Gate<3)
 			{
 				const auto& G=Run.Gates[Run.Gate];
-				if(G.Entered<0) Line=FString::Printf(TEXT("%s    /    %.0f m"),FRVStage::Name(Run.Gate),FMath::Max(0.,G.Begin-P.S));
-				else if(Run.Gate==1) Line=FString::Printf(TEXT("DRIFT    %.0f pts   x%.1f     /    %.0f m"),G.Value,G.Chain,G.End-P.S);
-				else Line=FString::Printf(TEXT("AVERAGE   %.1f km/h     /    %.0f m"),G.Value,G.End-P.S);
+				if(G.Entered<0) Line=FString::Printf(TEXT("%s    /    %.0f m"),FRVStage::Name(Run.Gate),FMath::Max(0.,G.Begin-P.Main));
+				else if(Run.Gate==1) Line=FString::Printf(TEXT("DRIFT    %.0f pts   x%.1f     /    %.0f m"),G.Value,G.Chain,G.End-P.Main);
+				else Line=FString::Printf(TEXT("AVERAGE   %.1f km/h     /    %.0f m"),G.Value,G.End-P.Main);
 			}
 			if(Run.bSaveError) Line=TEXT("Could not write stage records");
 			Text(Line,56,Y+70,17,Cream,EFace::Bold);

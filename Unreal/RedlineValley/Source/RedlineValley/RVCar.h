@@ -348,7 +348,8 @@ private:
 	double RadioLevel = 0;
 	double FxTime = 0;
 	bool bTestFire = false;
-	double TestPool = 0;
+	double TestPool = 0, TestAir = 0;
+	FVector TestSee = FVector::ZeroVector; // x, z and how far off
 	float FallsNear = 0;
 	FString SongSeen;
 	void UpdateRadio(float Dt);

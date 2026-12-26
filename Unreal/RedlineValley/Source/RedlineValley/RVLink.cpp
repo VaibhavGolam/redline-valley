@@ -9,7 +9,7 @@
 namespace
 {
 	constexpr uint16 Magic = 0x5652; // "RV"
-	constexpr uint8 Version = 5;
+	constexpr uint8 Version = 6;
 	constexpr uint16 FirstPort = 7787;
 	constexpr uint8 Nobody = 255;
 	constexpr double Patience = 10; // seconds of silence before somebody counts as gone

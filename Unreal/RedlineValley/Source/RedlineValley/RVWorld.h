@@ -80,6 +80,13 @@ public:
 	void DrawFalls(const class UCameraComponent* Eye, int32 Detail);
 	// A true mirror picture for a flat surface: drawn again from the other side of it.
 	void Reflect(const class UCameraComponent* Eye, double PlaneZ, class UPrimitiveComponent* Surface, UMaterialInstanceDynamic* Mat, int32 Tall);
+	double TownGround(double X, double Z, bool bLow) const;
+	bool OnWater(double X, double Z, double Margin) const;
+	struct FPlot { double X, Z, A, W, L, Y; }; // half sizes and the floor
+	TArray<FPlot> Plots; // where buildings stand: level, and nothing grows there
+	TMap<int64, TArray<int32>> PlotGrid;
+	void SetPlots(TArray<FPlot>&& New);
+	double Built(double X, double Z, double* Floor = nullptr) const;
 	UPROPERTY() TObjectPtr<class ARVTraffic> Traffic;
 	// How far plants and shadows reach, for the graphics setting.
 	void SetDetail(float Scale, float ShadowMetres, int32 Cascades);
@@ -140,6 +147,14 @@ private:
 	void FindHazards();
 	void BuildHazards();
 	double Bank(double S, int32 Side, double U) const; // the height of the roadside just as it was built
+
+	// The town (RVTown.cpp).
+	FBox2D LakeBox = FBox2D(ForceInit), RiverBox = FBox2D(ForceInit);
+	UPROPERTY() TObjectPtr<UMaterialInterface> LakeMat;
+	void MeasureTown();
+	void BuildTown();
+	void BuildLake();
+	double TownShare(double X, double Z) const;
 
 	static int64 CellKey(int32 I, int32 J) { return (int64)I * 1000003 + J; }
 	void IndexRoad();

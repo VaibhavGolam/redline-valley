@@ -35,6 +35,8 @@ if (-not $SkipExport) {
   Push-Location $gamedev
   try {
     node Unreal/tools/export-track.mjs; if ($LASTEXITCODE) { throw 'Track export failed' }
+    node Unreal/tools/export-town.mjs; if ($LASTEXITCODE) { throw 'Town export failed' }
+    node Unreal/tools/export-buildings.mjs; if ($LASTEXITCODE) { throw 'Town building export failed' }
     node Unreal/tools/export-vehicles.mjs; if ($LASTEXITCODE) { throw 'Car export failed' }
   } finally { Pop-Location }
 }

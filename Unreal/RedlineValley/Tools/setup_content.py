@@ -52,7 +52,10 @@ def kind_of(name):
     return "cut" if any(name.endswith(k) for k in ("leaves", "far")) or any(name == f"T_{p}_colour" for p in PLANTS) else "colour"
 
 
-def import_textures(skies_only=False, driver_only=False):
+TOWN = ["roof_tile", "laterite", "plaster", "tin"]
+
+
+def import_textures(skies_only=False, driver_only=False, town_only=False):
     skies = [] if driver_only else SKIES
     skies_only = skies_only or driver_only
     jobs = [] if skies_only else [(f"{ART}/ground/{f}", ROOT + "/Textures", "T_" + os.path.splitext(f)[0]) for f in sorted(os.listdir(ART + "/ground"))]
@@ -63,6 +66,8 @@ def import_textures(skies_only=False, driver_only=False):
     jobs += [(f"{ART}/sky/{f}.exr", ROOT + "/Textures", f"T_sky_{f}") for f in skies]
     if driver_only or not skies_only:
         jobs += [(f"{ART}/driver/{f}.png", ROOT + "/Textures", f"T_{f}") for f in ("face1_a", "face2_a", "face_n", "lash_a")]
+    if town_only:
+        jobs = [(f"{ART}/ground/{t}_{k}.png", ROOT + "/Textures", f"T_{t}_{k}") for t in TOWN for k in "dn"]
     run_import(jobs)
     for _, folder, name in jobs:
         tex = unreal.load_asset(f"{folder}/{name}")
@@ -388,8 +393,8 @@ return c*(1-.3*Wet);
 """
 
 
-def world_material(name, code, textures, params, uv=False):
-    mat = new_material(name, tangent_space_normal=False)
+def world_material(name, code, textures, params, uv=False, **props):
+    mat = new_material(name, tangent_space_normal=False, **props)
     inputs = ground_inputs(mat)
     inputs["VCol"] = inputs.pop("Col")
     # The vertex colour pin gives rgb only, so join the alpha back on.
@@ -409,7 +414,7 @@ def world_material(name, code, textures, params, uv=False):
         inputs[k] = scalar(mat, k, v) if isinstance(v, (int, float)) else vector(mat, k, v)
     e = custom(mat, code, inputs, {"OutN": 3, "OutR": 1, "OutA": 1})
     # Earth and plants hardly shine; without this, hills facing the sun turn white.
-    finish(mat, colour=e, normal=(e, "OutN"), rough=(e, "OutR"), ao=(e, "OutA"), spec=node(mat, unreal.MaterialExpressionConstant, r={"M_RV_Land": .04, "M_RV_Road": .3, "M_RV_Steel": .6}.get(name, .2)), metal=node(mat, unreal.MaterialExpressionConstant, r=.45 if name == "M_RV_Steel" else 0))
+    finish(mat, colour=e, normal=(e, "OutN"), rough=(e, "OutR"), ao=(e, "OutA"), spec=node(mat, unreal.MaterialExpressionConstant, r={"M_RV_Land": .04, "M_RV_Road": .3, "M_RV_Lake": .5, "M_RV_Steel": .6}.get(name, .2)), metal=node(mat, unreal.MaterialExpressionConstant, r=.45 if name == "M_RV_Steel" else 0))
     return mat
 
 
@@ -701,11 +706,54 @@ def cabin():
     finish(mat, colour=e, normal=(e, "OutN"), metal=(e, "OutM"), rough=(e, "OutR"), spec=(e, "OutS"))
 
 
+# Walls and roofs. The picture lies along the uv (metres), the bump is turned with it; rain leaves black
+# streaks, and the first half metre above the ground is splashed with red earth.
+WALL = SAMPLE + """
+float2 uv=RoadUV;
+float3 dx=ddx(Rel),dy=ddy(Rel);float2 ux=ddx(uv),uy=ddy(uv);
+float3 e2=cross(dy,N),e1=cross(N,dx);
+float3 Tu=e2*ux.x+e1*uy.x,Tv=e2*ux.y+e1*uy.y;float inv=rsqrt(max(max(dot(Tu,Tu),dot(Tv,Tv)),1e-9));
+float2 at=uv/Cover.xy;
+float3 c=Map.Sample(SS,at).rgb*pow(VCol.rgb,2.2)*Tint.rgb;
+float3 b=UnpackNormalMap(MapN.Sample(SS,at)).xyz;
+float2 big=TEX(Noise,xy,24.0).rg;float run=Noise.Sample(SS,float2((q.x+q.y)*.31,q.z*.045)).r,spot=Noise.Sample(SS,float2(q.x+q.y,q.z)*.31).g;
+float age=smoothstep(.5,.78,run*.6+spot*.5)*Age;
+c*=lerp(1,float3(.36,.37,.33),age*.8);
+float foot=(1-smoothstep(.05,.75,uv.y+(spot-.5)*.5))*Splash;
+c=lerp(c,c*float3(.75,.5,.36),foot*.75);
+c*=lerp(.88,1.1,big.r);
+float lum=dot(c,.34);
+OutN=normalize(N+(Tu*b.x+Tv*b.y)*inv*Bump);OutR=lerp(Rough,.42,Wet*.8);OutA=saturate(.55+b.z*.45);
+return c*(1-.34*Wet);
+"""
+# A town lake: dark green, ruffled in patches by the wind, still enough to mirror the sky.
+LAKE = SAMPLE + """
+float2 w=q.xy;float t=T;
+float calm=smoothstep(.35,.62,TEX(Noise,xy,190.0).r*.7+Noise.Sample(SS,w/70+t*.004).g*.45);
+float2 n=(Noise.Sample(SS,w*.17+t*float2(.011,.017)).rg+Noise.Sample(SS,w.yx*.41-t*float2(.021,.013)).gr+Noise.Sample(SS,w*1.13+t*float2(.05,-.031)).rg*.7-1.35);
+float far=length(Rel)*.01;
+n*=lerp(.035,.12,calm)*(1+1.4*Rain)*lerp(1,.35,smoothstep(60,400,far));
+[branch] if(Rain>.01&&far<40)for(int k=0;k<2;k++){float2 g=w*(1.9+k*1.4)+k*7.31,i=floor(g),f=frac(g)-.5;float h=frac(sin(dot(i,float2(21.51,59.13)))*16877.2),beat=t*(1.1+.4*k)+h*9,a=frac(beat);float d=length(f),r=d-a*.45;n+=f/max(d,.001)*sin(r*50)*exp(-r*r*300)*(1-a)*.3*Rain;}
+OutN=normalize(float3(n,1));OutR=lerp(.045,.09,calm);OutA=1;
+return lerp(float3(.010,.026,.018),float3(.02,.036,.022),Noise.Sample(SS,w/45).r);
+"""
+
+
+def town_materials():
+    wall = world_material("M_RV_Wall", WALL, dict(Noise="noise", Map="plaster_d", MapN="plaster_n"), dict(Tint=(1, 1, 1, 1), Cover=(2.4, 2.4, 0, 0), Age=.9, Splash=1.0, Bump=1.0, Rough=.88), uv=True, used_with_instanced_static_meshes=True)
+    instance("MI_Plaster", wall, dict(Map="plaster_d", MapN="plaster_n"), dict(Age=.42, Splash=.8), dict(Cover=(2.4, 2.4, 0, 0), Tint=(.9, .9, .9, 1)))
+    instance("MI_Laterite", wall, dict(Map="laterite_d", MapN="laterite_n"), dict(Age=.7, Splash=.4, Rough=.93, Bump=1.2), dict(Cover=(1.92, 1.6, 0, 0)))
+    instance("MI_Tile", wall, dict(Map="roof_tile_d", MapN="roof_tile_n"), dict(Age=.35, Splash=0, Rough=.82, Bump=1.3), dict(Cover=(1.92, 1.92, 0, 0)))
+    instance("MI_Tin", wall, dict(Map="tin_d", MapN="tin_n"), dict(Age=.3, Splash=0, Rough=.52), dict(Cover=(1.92, 1.92, 0, 0)))
+    world_material("M_RV_Lake", LAKE, dict(Noise="noise"), {}, uv=True)
+
+
 def materials():
+    town_materials()
     figure()
     person()
     cabin()
-    surface("M_RV_Surface")
+    surface("M_RV_Surface", used_with_instanced_static_meshes=True)
     surface("M_RV_Paint", coat=True, shading_model=unreal.MaterialShadingModel.MSM_CLEAR_COAT)
     world_material("M_RV_Land", LAND, dict(Noise="noise", Grass="leafy_grass_d", GrassN="leafy_grass_n", Litter="forest_leaves_02_d", Soil="red_laterite_soil_stones_d", SoilN="red_laterite_soil_stones_n",
                    Cut="excavated_soil_wall_d", Rock="rock_face_03_d", RockN="rock_face_03_n", Canopy="canopy_d", CanopyN="canopy_n"),
@@ -729,7 +777,7 @@ def materials():
     finish(mat, colour=vector(mat, "Tint", (.01, .015, .02, 1)), metal=scalar(mat, "Metallic", 0), rough=scalar(mat, "Roughness", .06), spec=scalar(mat, "Specular", 1.0), opacity=e, glow=vector(mat, "Emissive", (0, 0, 0, 1)))
 
     # Pictures drawn by the web game: number plates, badges, dials.
-    mat = new_material("M_RV_Picture", True)
+    mat = new_material("M_RV_Picture", True, used_with_instanced_static_meshes=True)
     t = node(mat, unreal.MaterialExpressionTextureSampleParameter2D, parameter_name="Map", texture=unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
     e = custom(mat, "OutG=C*Tint.rgb*Glow+Emissive.rgb;return C*Tint.rgb;", {"C": (t, "RGB"), "Tint": vector(mat, "Tint", (1, 1, 1, 1)), "Glow": scalar(mat, "Glow", 0), "Emissive": vector(mat, "Emissive", (0, 0, 0, 1))}, {"OutG": 3})
     finish(mat, colour=e, glow=(e, "OutG"), rough=scalar(mat, "Roughness", .4))
@@ -1196,7 +1244,16 @@ elif "-rvtrees" in COMMAND:
     import_meshes(True)
 elif "-rvface" in COMMAND:
     import_textures(driver_only=True)
-if "-rv010materials" in COMMAND:
+elif "-rvtown" in COMMAND:
+    import_textures(town_only=True)
+if "-rvtown" in COMMAND:
+    town_materials()
+    surface("M_RV_Surface", used_with_instanced_static_meshes=True)
+    picture = unreal.load_asset(f"{FOLDER}/M_RV_Picture")
+    picture.set_editor_property("used_with_instanced_static_meshes", True)
+    lib.recompile_material(picture)
+    assets.save_asset(f"{FOLDER}/M_RV_Picture")
+elif "-rv010materials" in COMMAND:
     surface("M_RV_Paint", coat=True, shading_model=unreal.MaterialShadingModel.MSM_CLEAR_COAT)
     world_material("M_RV_Road", ROAD, dict(Noise="noise", Asphalt="asphalt_04_d", AsphaltN="asphalt_04_n", AsphaltR="asphalt_04_a", Soil="red_laterite_soil_stones_d", Litter="forest_leaves_02_d"),
                    dict(Tint=(.26, .265, .28, 1), SoilTint=(.5, .4, .33, 1)), uv=True)

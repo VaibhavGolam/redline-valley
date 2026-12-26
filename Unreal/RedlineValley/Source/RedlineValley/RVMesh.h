@@ -56,7 +56,7 @@ struct FRVMeshBuilder
 
 	// Joins several finished parts into one static mesh, one material each. For everything that never
 	// changes shape: it draws faster than a procedural mesh and is seen by the sun's shadow maps.
-	static UStaticMesh* Bake(UObject* Outer, const TArray<TPair<FRVMeshBuilder*, UMaterialInterface*>>& Parts);
+	static UStaticMesh* Bake(UObject* Outer, const TArray<TPair<FRVMeshBuilder*, UMaterialInterface*>>& Parts, int32 Full = 0, float AwaySize = 0); // from the part Full on: the plain shape, shown when it is smaller than AwaySize of the screen
 
 	void Commit(UProceduralMeshComponent* Mesh, int32 Section, UMaterialInterface* Material, bool bCollision = false);
 };

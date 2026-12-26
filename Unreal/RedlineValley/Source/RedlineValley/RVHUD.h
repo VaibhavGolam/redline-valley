@@ -26,6 +26,7 @@ private:
 	UPROPERTY() TMap<FString, TObjectPtr<UTexture2D>> Art;
 	TSharedPtr<const FCompositeFont> Fonts[3];
 	UPROPERTY() TObjectPtr<class UFont> Runtime; // tells the canvas to draw with scalable fonts
+	TArray<TArray<FVector2D>> Lanes; // the side streets of a town
 	TArray<FVector2D> Road; // the route for the map, every 12 m (game x, z)
 	float U = 1; // UI scale
 

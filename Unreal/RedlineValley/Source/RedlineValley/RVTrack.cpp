@@ -5,6 +5,9 @@
 #include "Misc/Parse.h"
 #include "Algo/Reverse.h"
 #include "RVFleet.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 const TArray<FRVGhat>& FRVTrack::Ghats()
 {
@@ -18,6 +21,7 @@ const TArray<FRVGhat>& FRVTrack::Ghats()
 		{TEXT("gaganbawada"), TEXT("Gaganbawada Link"), TEXT("gaganbawada"), TEXT("Karul"), TEXT("Bhuibawada"), TEXT("NH 166G and SH 114"), 21.43, 129, 620, TEXT("Up one ghat, over the top and down the other, without a stop."), TEXT("bhuibawada")},
 		{TEXT("tamhini"), TEXT("Tamhini Ghat"), TEXT("tamhini"), TEXT("Nizampur"), TEXT("Mulshi"), TEXT("NH 753F"), 16.78, 81, 601, TEXT("The longest single ghat, and by far the fastest.")},
 		{TEXT("amba"), TEXT("Amba Ghat"), TEXT("amba"), TEXT("Sakharpa"), TEXT("Amba"), TEXT("NH 166"), 13.56, 96, 621, TEXT("Bend after bend in a steady rhythm. Made for drifting.")},
+		{TEXT("sawantwadi"), TEXT("Sawantwadi to Amboli"), TEXT("sawantwadi"), TEXT("Sawantwadi"), TEXT("Amboli"), TEXT("NH 548H"), 30.18, 39, 724, TEXT("The real town, its lake and its lanes, then the whole road up to Amboli.")},
 	};
 	return All;
 }
@@ -66,8 +70,10 @@ void FRVTrack::Open(int32 G, bool bWantDown)
 {
 	FRVTrack& T = Mine();
 	const int32 Next = T.Serial + 1;
+	const bool bStreets = T.bOpen;
 	T = FRVTrack();
 	T.Serial = Next;
+	T.bOpen = bStreets;
 	T.Ghat = Ghats().IsValidIndex(G) ? G : 0;
 	T.bDown = bWantDown;
 	T.Load();
@@ -109,6 +115,21 @@ const TArray<FVector>& FRVTrack::Shape(int32 G)
 void FRVTrack::FindSpot()
 {
 	if (Ghat == 0 && !bDown) { Show = 2695; return; }
+	if (Town > 0)
+	{
+		// By the lake: the straight stretch of the main road with the most water beside it.
+		double Most = -1;
+		for (double Q = 200; Q < Town - 200; Q += 10)
+		{
+			const double S = bDown ? L - Q : Q, A = Angle(S);
+			const FVector2D C = At(S);
+			double Wet = 0;
+			for (const FVector2D& P : Lake) { const FVector2D D = P - C; const double Far = D.Size(); if (Far < 70 && FMath::Abs(D.X * FMath::Sin(A) + D.Y * FMath::Cos(A)) < 40) Wet += 1; }
+			Wet -= FMath::Abs(Bend(S)) * 60 + FMath::Abs(Bend(S + 25)) * 30 + FMath::Abs(Bend(S - 25)) * 30;
+			if (Wet > Most) { Most = Wet; Show = S; }
+		}
+		return;
+	}
 	double Best = 1e18;
 	for (double S = 500; S < L - 500; S += 20)
 	{
@@ -157,6 +178,8 @@ void FRVTrack::Load()
 		}
 	}
 	if (Dem.Num() == 0) UE_LOG(LogTemp, Error, TEXT("Missing Content/Data/%s_dem.bin"), Info().Ground);
+	All.Add({0, Path.Num(), 0, L, 4.9});
+	if (FCString::Strcmp(Info().Key, TEXT("sawantwadi")) == 0) LoadTown();
 	FindSpot();
 	UE_LOG(LogTemp, Display, TEXT("Redline: %s, %.2f km from %d points, DEM %dx%d, title at %.0f m"), *Key(), L / 1000.0, Count, Cols, Rows, Show);
 }
@@ -164,6 +187,7 @@ void FRVTrack::Load()
 const FRVTrack::FSeg& FRVTrack::Segment(double S) const
 {
 	int32 Lo = 0, Hi = Path.Num();
+	if (All.Num()) { const FStreet& R = All[Which(S)]; Lo = R.First; Hi = R.First + R.Num; }
 	while (Lo + 1 < Hi)
 	{
 		const int32 Mid = (Lo + Hi) >> 1;
@@ -194,6 +218,21 @@ double FRVTrack::Angle(double S) const
 double FRVTrack::Terrain(double X, double Z) const
 {
 	if (Dem.Num() == 0) return 0;
+	if (Town > 0)
+	{
+		// Smooth between the points, as export-town.mjs reads it: open ground shows every crease.
+		const double GU = FMath::Clamp((X - X0) / Step, 1.0, Cols - 2.001), GV = FMath::Clamp((Z - Z0) / Step, 1.0, Rows - 2.001);
+		const int32 GI = FMath::FloorToInt(GU), GJ = FMath::FloorToInt(GV);
+		auto Weigh = [](double Q, double* W) { const double M = 1 - Q; W[0] = M * M * M / 6; W[1] = (3 * Q * Q * Q - 6 * Q * Q + 4) / 6; W[2] = (-3 * Q * Q * Q + 3 * Q * Q + 3 * Q + 1) / 6; W[3] = Q * Q * Q / 6; };
+		double A[4], B[4], Sum = 0;
+		Weigh(GU - GI, A); Weigh(GV - GJ, B);
+		for (int32 j = 0; j < 4; ++j)
+		{
+			const float* Row = &Dem[(GJ + j - 1) * Cols + GI - 1];
+			Sum += B[j] * (A[0] * Row[0] + A[1] * Row[1] + A[2] * Row[2] + A[3] * Row[3]);
+		}
+		return Sum;
+	}
 	const double U = FMath::Clamp((X - X0) / Step, 0.0, Cols - 1.001);
 	const double V = FMath::Clamp((Z - Z0) / Step, 0.0, Rows - 1.001);
 	const int32 I = FMath::FloorToInt(U), J = FMath::FloorToInt(V);
@@ -206,4 +245,142 @@ double FRVTrack::Terrain(double X, double Z) const
 void FRVTrack::DemBounds(double& OutX0, double& OutZ0, double& OutX1, double& OutZ1) const
 {
 	OutX0 = X0; OutZ0 = Z0; OutX1 = X0 + (Cols - 1) * Step; OutZ1 = Z0 + (Rows - 1) * Step;
+}
+
+// ---- the town
+
+void FRVTrack::LoadTown()
+{
+	FString Text;
+	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Data/sawantwadi_town.json")))) { UE_LOG(LogTemp, Error, TEXT("Missing Content/Data/sawantwadi_town.json")); return; }
+	TSharedPtr<FJsonObject> O;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), O) || !O.IsValid()) { UE_LOG(LogTemp, Error, TEXT("Could not read sawantwadi_town.json")); return; }
+	auto Numbers = [&](const TSharedPtr<FJsonObject>& From, const TCHAR* Name) { TArray<double> Out; for (const auto& V : From->GetArrayField(Name)) Out.Add(V->AsNumber()); return Out; };
+	Town = O->GetNumberField(TEXT("town"));
+	Level = O->GetNumberField(TEXT("level"));
+	const TArray<double> Mid = Numbers(O, TEXT("middle"));
+	Middle = FVector2D(Mid[0], Mid[1]);
+	const TArray<double> Rim = Numbers(O, TEXT("lake")), Run = Numbers(O, TEXT("river"));
+	for (int32 i = 0; i + 1 < Rim.Num(); i += 2) Lake.Add(FVector2D(Rim[i], Rim[i + 1]));
+	for (int32 i = 0; i + 2 < Run.Num(); i += 3) River.Add(FVector(Run[i], Run[i + 1], Run[i + 2]));
+	for (const auto& E : O->GetArrayField(TEXT("streets")))
+	{
+		const TSharedPtr<FJsonObject> R = E->AsObject();
+		const TArray<double> Line = Numbers(R, TEXT("line"));
+		FStreet Q;
+		Q.First = Path.Num(); Q.Base = Apart * All.Num(); Q.Half = R->GetNumberField(TEXT("half"));
+		const auto& Shut = R->GetArrayField(TEXT("shut"));
+		Q.Shut[0] = Shut[0]->AsBool(); Q.Shut[1] = Shut[1]->AsBool();
+		const int32 From = Points.Num();
+		for (int32 i = 0; i + 2 < Line.Num(); i += 3) Points.Add(FVector3d(Line[i], Line[i + 1], Line[i + 2]));
+		for (int32 i = From; i + 1 < Points.Num(); ++i)
+		{
+			const FVector3d &P = Points[i], &N = Points[i + 1];
+			const double D = FMath::Sqrt(FMath::Square(N.X - P.X) + FMath::Square(N.Y - P.Y));
+			if (D < .001) continue;
+			Path.Add({P.X, P.Y, FMath::Atan2(N.X - P.X, N.Y - P.Y), Q.Base + Q.Long, D, i});
+			Q.Long += D;
+		}
+		Q.Num = Path.Num() - Q.First;
+		if (Q.Num > 0) All.Add(Q);
+	}
+	for (int32 k = 0; k < All.Num(); ++k)
+	{
+		const FStreet& R = All[k];
+		for (double S = 0; S <= R.Long; S += 4)
+		{
+			if (k == 0 && Out(S) > Town + 200) continue;
+			const FVector2D C = At(R.Base + S);
+			const int32 I = FMath::FloorToInt(C.X / 40), J = FMath::FloorToInt(C.Y / 40);
+			for (int32 A = I - 1; A <= I + 1; ++A) for (int32 B = J - 1; B <= J + 1; ++B) Grid.FindOrAdd(int64(A) * 1000003 + B).Emplace(k, R.Base + S);
+		}
+	}
+	// Where two streets meet, the corners between them are open.
+	for (int32 k = 1; k < All.Num(); ++k) for (int32 End = 0; End < 2; ++End)
+	{
+		const FVector2D C = At(All[k].Base + (End ? All[k].Long : 0));
+		FHits Near;
+		Around(C.X, C.Y, Near);
+		for (const FHit& H : Near)
+			if (H.Street != k && FMath::Abs(H.Side) < All[H.Street].Half + 1 && !Crosses.ContainsByPredicate([&](const FCross& Q) { return FMath::Square(Q.X - C.X) + FMath::Square(Q.Z - C.Y) < 9; })) { Crosses.Add({C.X, C.Y, All[H.Street].Half + All[k].Half * .62 + 1.6}); break; }
+	}
+	// Streets that run across one another.
+	for (int32 k = 1; k < All.Num(); ++k) for (double S = 8; S < All[k].Long - 8; S += 2)
+	{
+		const FVector2D C = At(All[k].Base + S);
+		FHits Near;
+		Around(C.X, C.Y, Near);
+		for (const FHit& H : Near)
+			if (H.Street < k && FMath::Abs(H.Side) < 1.2 && !Crosses.ContainsByPredicate([&](const FCross& Q) { return FMath::Square(Q.X - C.X) + FMath::Square(Q.Z - C.Y) < 100; })) Crosses.Add({C.X, C.Y, All[H.Street].Half + All[k].Half * .62 + 1.6});
+	}
+	UE_LOG(LogTemp, Display, TEXT("Redline: Sawantwadi, %d streets, %d crossings, %.0f m of the main road"), All.Num() - 1, Crosses.Num(), Town);
+}
+
+bool FRVTrack::Project(int32 k, double X, double Z, double Near, double& OutS, double& OutSide) const
+{
+	const FStreet& R = All[k];
+	double S = Near;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		const FVector2D C = At(FMath::Clamp(S, R.Base, R.Base + R.Long));
+		const double A = Angle(FMath::Clamp(S, R.Base, R.Base + R.Long));
+		S = FMath::Clamp(S, R.Base, R.Base + R.Long) + RV::ClampAbs((X - C.X) * FMath::Sin(A) + (Z - C.Y) * FMath::Cos(A), 6);
+	}
+	OutS = S;
+	const double In = FMath::Clamp(S, R.Base, R.Base + R.Long), A = Angle(In);
+	const FVector2D C = At(In);
+	OutSide = (X - C.X) * FMath::Cos(A) - (Z - C.Y) * FMath::Sin(A);
+	return S >= R.Base - .5 && S <= R.Base + R.Long + .5;
+}
+
+void FRVTrack::Around(double X, double Z, FHits& Result) const
+{
+	Result.Reset();
+	const TArray<TPair<int32, double>>* List = Grid.Find(int64(FMath::FloorToInt(X / 40)) * 1000003 + FMath::FloorToInt(Z / 40));
+	if (!List) return;
+	// The points of one street follow one another, so the nearest of each is found in one pass.
+	int32 k = -1; double Best = 1e18, S = 0;
+	auto Close = [&]()
+	{
+		if (k < 0 || Best > 28 * 28) return;
+		FHit H{k, 0, 0, false};
+		if (Project(k, X, Z, S, H.S, H.Side)) Result.Add(H);
+		else
+		{
+			// Beyond an end: how far off it is counts as well.
+			const double In = FMath::Clamp(H.S, All[k].Base, All[k].Base + All[k].Long);
+			H.Side = (H.Side < 0 ? -1 : 1) * FVector2D::Distance(At(In), FVector2D(X, Z)); // Project steps at most 6 m past an end
+			H.S = In; H.bPast = true;
+			Result.Add(H); // also right on the end, or its height would drop out at once
+		}
+	};
+	for (const TPair<int32, double>& E : *List)
+	{
+		if (E.Key != k) { Close(); k = E.Key; Best = 1e18; }
+		const FVector2D C = At(E.Value);
+		const double D = FMath::Square(C.X - X) + FMath::Square(C.Y - Z);
+		if (D < Best) { Best = D; S = E.Value; }
+	}
+	Close();
+}
+
+double FRVTrack::Surface(double X, double Z, double Other) const
+{
+	FHits Near;
+	Around(X, Z, Near);
+	double Sum = 0, Weight = 0;
+	for (const FHit& H : Near)
+	{
+		const double W = (H.Street ? 1 : 4) * FMath::Square(1 - RV::Smoothstep(1, All[H.Street].Half + 5, FMath::Abs(H.Side)));
+		Sum += W * Height(H.S); Weight += W;
+	}
+	return Weight > 1e-6 ? Sum / Weight : Other;
+}
+
+bool FRVTrack::MainAt(double X, double Z, double& OutS, double& OutSide) const
+{
+	FHits Near;
+	Around(X, Z, Near);
+	for (const FHit& H : Near) if (H.Street == 0) { OutS = H.S; OutSide = H.Side; return true; }
+	return false;
 }

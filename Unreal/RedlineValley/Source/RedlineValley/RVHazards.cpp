@@ -128,7 +128,7 @@ void ARVWorld::FindHazards()
 		int32 On = 0;
 		for (double S = FMath::Max(430.0, Want - 190); S < FMath::Min(T.Length() - 330, Want + 190); S += 10)
 		{
-			if (S < Last + 210 || FMath::Abs(S - T.Spot()) < 120) continue;
+			if (T.InTown(S) || S < Last + 210 || FMath::Abs(S - T.Spot()) < 120) continue;
 			if (Pads.ContainsByPredicate([&](const FPad& P) { return FMath::Abs(P.S - S) < P.Long + 26; })) continue;
 			// Seen in time: no hairpin before it.
 			double Turn = 0;

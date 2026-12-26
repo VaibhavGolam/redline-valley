@@ -64,7 +64,40 @@ public:
 
 	FString Error;
 
+	// ---- a town: streets that leave the main road. Each has its own stretch of S, far beyond the main road's:
+	// everything that asks for a place by S works on them as it is.
+	static constexpr double Apart = 100000;
+	struct FStreet { int32 First = 0, Num = 0; double Base = 0, Long = 0, Half = 4.9; bool Shut[2] = {false, false}; };
+	struct FCross { double X, Z, R; };                 // an open crossing: no kerbs inside it
+	double Town = 0;                                   // how much of the main road runs through the town
+	double Out(double S) const { return bDown ? L - S : S; } // metres from the town end of the main road
+	bool InTown(double S) const { return Town > 0 && (IsStreet(S) || Out(S) < Town); }
+	static bool IsStreet(double S) { return S > Apart / 2; }
+	const TArray<FStreet>& Streets() const { return All; } // the first one is the main road
+	const TArray<FCross>& Crossings() const { return Crosses; }
+	int32 Which(double S) const { return IsStreet(S) ? FMath::Clamp(FMath::RoundToInt32((S - Apart * .3) / Apart), 1, FMath::Max(1, All.Num() - 1)) : 0; }
+	double Half(double S) const { return All.Num() ? All[Which(S)].Half : 4.9; } // to the edge of the tarmac
+	double Kerb(double S) const { return InTown(S) ? Half(S) + .75 : 4.93; }     // to where a car is stopped
+	TArray<FVector2D> Lake;
+	double Level = 0;                                  // its water
+	TArray<FVector> River;                             // x, z, water height
+	FVector2D Middle = FVector2D::ZeroVector;
+	// The nearest point of one street, looked for from Near. False beyond its ends.
+	bool Project(int32 Street, double X, double Z, double Near, double& OutS, double& OutSide) const;
+	struct FHit { int32 Street; double S, Side; bool bPast; }; // bPast: beyond an end, and Side is how far off
+	using FHits = TArray<FHit, TInlineAllocator<8>>;
+	void Around(double X, double Z, FHits& Out) const; // every street within some 40 m
+	double Surface(double X, double Z, double Other) const; // the tarmac: one smooth sheet over every crossing
+	bool MainAt(double X, double Z, double& OutS, double& OutSide) const;
+	static void OpenStreets(bool bWant) { Mine().bOpen = bWant; } // shut in races: everyone takes the same way
+	bool StreetsOpen() const { return bOpen && All.Num() > 1; }
+
 private:
+	bool bOpen = true;
+	TArray<FStreet> All;
+	TArray<FCross> Crosses;
+	TMap<int64, TArray<TPair<int32, double>>> Grid;
+	void LoadTown();
 	struct FSeg { double X, Z, A, S, D; int32 I; };
 	TArray<FVector3d> Points; // x, z, height
 	TArray<FSeg> Path;

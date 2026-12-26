@@ -25,6 +25,7 @@ class REDLINEVALLEY_API ARVTraffic : public AActor
 public:
 	ARVTraffic();
 	void Build(ARVWorld* World);
+	static void Survey(ARVWorld* World); // tells the ground where the buildings will stand
 
 	struct FScene
 	{
@@ -47,7 +48,7 @@ public:
 	int32 Count() const;
 
 private:
-	enum class ECoat : uint8 { Paint, Glass, Surface, Picture, Brake, Head, Glow, Shade };
+	enum class ECoat : uint8 { Paint, Glass, Surface, Picture, Brake, Head, Glow, Shade, Plaster, Laterite, Tile, Tin, Concrete, Window };
 	struct FShape { UStaticMesh* Mesh = nullptr; TArray<ECoat> Coats; };
 	struct FAxle { FVector At; bool bFront; };
 	struct FKind
@@ -101,12 +102,23 @@ private:
 	double Decide = 0, HornWait = 3, Clock = 0, BulbShown = -1, HornHz = 0;
 	float HornLevel = 0;
 
-	FShape Load(const RVPack::FFile& File, const RVPack::FValues& Sections, const FVector2D& Patch = FVector2D::ZeroVector);
+	FShape Load(const RVPack::FFile& File, const RVPack::FValues& Sections, const FVector2D& Patch = FVector2D::ZeroVector, const RVPack::FValues* Away = nullptr, float AwaySize = 0);
 	UStaticMeshComponent* Put(USceneComponent* Parent, const FShape& Shape, const FTransform& At, bool bShadow, float From, float To, const TMap<ECoat, UMaterialInterface*>& Own = {});
 	void PutProp(const FString& Name, const FTransform& At, float Near = 7000, float Far = 32000, int32 Set = 0);
 	TArray<TPair<UStaticMeshComponent*, int32>> Herds; // cows in the lane, with their set
 	int32 HerdShown = -1;
 	void Park(int32 Kind, const FTransform& At, const FLinearColor& Paint);
+	void BuildTown();
+	void UpdateTown(const FRVCarState& P, const FScene& Now, float Dt, bool bRun, float Night, double Glow);
+	struct FLamp { FVector At; bool bStreet; };
+	TArray<FLamp> LampSpots;
+	struct FStroller { int32 Look = 0, Frame = -1; double From = 0, To = 0, At = 0, Way = 1, Side = 1, Pause = 0; UStaticMeshComponent* Body = nullptr; };
+	TArray<FStroller> Strollers;
+	double Here = 0, Aside = 0; // the player on the main road; far to the side when in another street
+	double LampWait = 0, WindowShown = -1;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> TownLamps;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> TownSigns;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Windows;
 	void BuildFleet();
 	void BuildLife();
 	void Restart(double S);

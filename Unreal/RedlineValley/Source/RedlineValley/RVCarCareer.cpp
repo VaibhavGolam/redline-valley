@@ -87,7 +87,7 @@ void ARVCar::OpenBooks()
 {
 	Slip.Reset();
 	Earned = EarnedRep = LevelUp = CleanRun = DriftSum = 0;
-	BookFrom = P.S;
+	BookFrom = P.Main;
 	bBooksOpen = Pays() && Profile.Owns(Spec());
 }
 
@@ -95,7 +95,7 @@ void ARVCar::BookDrive()
 {
 	if (!bBooksOpen) return;
 	bBooksOpen = false;
-	const double Km = FMath::Clamp(P.S - BookFrom, 0.0, 60000.0) / 1000;
+	const double Km = FMath::Clamp(P.Main - BookFrom, 0.0, 60000.0) / 1000;
 	Profile.Career.Km += Km;
 	FRVWear& W = Profile.Career.Wear.FindOrAdd(Spec().Id);
 	W.Km += Km;

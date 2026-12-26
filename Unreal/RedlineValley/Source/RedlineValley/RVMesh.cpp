@@ -218,9 +218,11 @@ void FRVMeshBuilder::Blob(const FVector& Center, const FVector& Radius, const FL
 	}
 }
 
-UStaticMesh* FRVMeshBuilder::Bake(UObject* Outer, const TArray<TPair<FRVMeshBuilder*, UMaterialInterface*>>& Parts)
+UStaticMesh* FRVMeshBuilder::Bake(UObject* Outer, const TArray<TPair<FRVMeshBuilder*, UMaterialInterface*>>& All, int32 Full, float AwaySize)
 {
-	FMeshDescription Shape;
+	UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer);
+	auto Write = [Mesh](FMeshDescription& Shape, const TArrayView<const TPair<FRVMeshBuilder*, UMaterialInterface*>> Parts, bool bAgain)
+	{
 	FStaticMeshAttributes Attributes(Shape);
 	Attributes.Register();
 	TVertexAttributesRef<FVector3f> At = Attributes.GetVertexPositions();
@@ -234,21 +236,25 @@ UStaticMesh* FRVMeshBuilder::Bake(UObject* Outer, const TArray<TPair<FRVMeshBuil
 	TPolygonGroupAttributesRef<FName> Slots = Attributes.GetPolygonGroupMaterialSlotNames();
 	int32 Points = 0, Faces = 0;
 	for (const auto& P : Parts) { Points += P.Key->V.Num(); Faces += P.Key->T.Num() / 3; }
-	if (!Faces) return nullptr;
+	if (!Faces) return false;
 	Shape.ReserveNewVertices(Points); Shape.ReserveNewVertexInstances(Points); Shape.ReserveNewTriangles(Faces);
 
-	UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer);
 	for (const auto& P : Parts)
 	{
 		const FRVMeshBuilder& B = *P.Key;
 		if (B.IsEmpty()) continue;
-		const FName Slot(TEXT("Part"), Mesh->GetStaticMaterials().Num() + 1);
-		FStaticMaterial Coat(P.Value, Slot);
-		Coat.UVChannelData = FMeshUVChannelInfo(1000.f); // for texture streaming; the packaged game does not work it out
+		const int32 Same = Mesh->GetStaticMaterials().IndexOfByPredicate([&](const FStaticMaterial& M) { return M.MaterialInterface == P.Value; });
+		const bool bNew = Same < 0 || !bAgain;
+		const FName Slot = bNew ? FName(TEXT("Part"), Mesh->GetStaticMaterials().Num() + 1) : Mesh->GetStaticMaterials()[Same].MaterialSlotName;
+		if (bNew)
+		{
+			FStaticMaterial Coat(P.Value, Slot);
+			Coat.UVChannelData = FMeshUVChannelInfo(1000.f); // for texture streaming; the packaged game does not work it out
 #if WITH_EDITORONLY_DATA
-		Coat.ImportedMaterialSlotName = Slot;
+			Coat.ImportedMaterialSlotName = Slot;
 #endif
-		Mesh->GetStaticMaterials().Add(Coat);
+			Mesh->GetStaticMaterials().Add(Coat);
+		}
 		const FPolygonGroupID Group = Shape.CreatePolygonGroup();
 		Slots[Group] = Slot;
 		TArray<FVertexInstanceID> Corner;
@@ -274,13 +280,23 @@ UStaticMesh* FRVMeshBuilder::Bake(UObject* Outer, const TArray<TPair<FRVMeshBuil
 			Shape.CreateTriangle(Group, Three);
 		}
 	}
+	return true;
+	};
+	const TArrayView<const TPair<FRVMeshBuilder*, UMaterialInterface*>> Parts = All;
+	FMeshDescription Shape, Plain;
+	if (!Write(Shape, Full ? Parts.Left(Full) : Parts, false)) return nullptr;
+	const bool bTwo = Full && Full < All.Num() && Write(Plain, Parts.RightChop(Full), true);
 	UStaticMesh::FBuildMeshDescriptionsParams How;
 	How.bFastBuild = true;
 	How.bMarkPackageDirty = How.bCommitMeshDescription = false;
 	UStaticMesh::FBuildMeshDescriptionsLODParams Fine;
 	Fine.bUseHighPrecisionTangentBasis = Fine.bUseFullPrecisionUVs = true;
 	How.PerLODOverrides.Add(Fine);
-	Mesh->BuildFromMeshDescriptions({&Shape}, How);
+	if (bTwo) How.PerLODOverrides.Add(Fine);
+	TArray<const FMeshDescription*> Levels = {&Shape};
+	if (bTwo) Levels.Add(&Plain);
+	Mesh->BuildFromMeshDescriptions(Levels, How);
+	if (FStaticMeshRenderData* Data = bTwo ? Mesh->GetRenderData() : nullptr) { Data->ScreenSize[0].Default = 4; Data->ScreenSize[1].Default = AwaySize; }
 	return Mesh;
 }
 

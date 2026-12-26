@@ -1,8 +1,17 @@
 # Redline Valley: Unreal Engine 5 version
 
-The Windows version of the browser game (ported from V28). It covers **eight ghats**, each up and down, with 25 cars, a garage, twelve rival drivers and a car radio.
+The Windows version of the browser game (ported from V28). It covers **eight ghats**, each up and down, and the town of **Sawantwadi** joined to Amboli, with 25 cars, a garage, twelve rival drivers and a car radio.
 
 To play, open `Unreal/Build/Windows/RedlineValley.exe`. Keep the whole `Windows` folder together; the .exe needs the files beside it.
+
+## 0.13.0 Sawantwadi
+
+- **A real town**: 30.18 km from Sawantwadi to Amboli, with 50 side streets, Moti Talav and the river. `tools/export-town.mjs` turns the map data in `Assets/Tracks/Sawantwadi` into `Content/Data/sawantwadi_*` (road, heights, streets). Map data (C) OpenStreetMap contributors (ODbL).
+- Streets live on the same distance axis as the main road, 100 km apart (`FRVTrack::Apart`), so the driving code sees one road at a time. `Around` finds every street near a point, `Surface` blends their heights at crossings, `MainAt` gives the place on the main road, and `FRVCarState::Main` is the progress along it. Races close the side streets (`OpenStreets`).
+- `tools/town-models.mjs` holds the building kit and `tools/export-buildings.mjs` the sign sheet and the layout; together they write `Content/Data/Cars/town.rvc`. `--look [names]` draws the models, `--map` the plan, both into the folder named by `RV_LOOK`. Landmarks stand at mapped places; their shapes are interpretations and shop names are invented.
+- `RVTown` builds ground, streets, lake and river; `RVTownLife` the buildings (instanced, two levels of detail), wires, lamps, people and parked vehicles.
+- Tests: `-rvroads=FILE -rvroad=sawantwadi` drives one road only and wanders through every side street, reporting jumps, height steps and places off the street. In a tour list, `air90` looks down from 90 m and `see-476:725:48` looks at a spot from 48 m away.
+- The network version is 6: 0.12 and 0.13 cannot race each other. Saves from older versions open unchanged.
 
 ## 0.12.0 Vehicle Expansion
 
@@ -94,7 +103,7 @@ If Windows asks about the network, choose Allow. The games send UDP straight to 
 ## Graphics budget
 Aimed at a laptop RTX 3050 with 4 GB at 1080p. Lumen, ray tracing, Nanite, virtual shadow maps and volumetric clouds are off. The **Graphics** row in the menus has Low, Medium, High and Ultra; the first run picks Medium on cards under 5 GB and High above. While driving, the game lowers its internal resolution by itself when the frame rate drops.
 
-Packaged 0.12.0, 1080p Medium, RTX 4050 Laptop, normal traffic (average / slowest 1%): cockpit 151 / 116, outside 148 / 129; 0.11.0 gave 151 / 118 and 148 / 130. Packaged 0.9.0, 1080p, RTX 4050 Laptop (average / slowest 1%): Medium 146 / 112 and High 114 / 99 with normal traffic and hazards, Medium 126 / 71 in a six-car race. Packaged 0.8.0, 1080p, RTX 4050 Laptop, Amboli from km 1.5 in the Skynix with normal traffic (average / slowest 1%, frames a second): Medium 149 / 128, High 114 / 101, with about 1.1 to 1.3 GB of video memory for the whole PC and 2 GB of RAM. Earlier, packaged 0.7.0, 1080p, RTX 4050 Laptop, from km 1.5 in the Skynix with normal traffic (average / slowest 1%, frames a second): Low 184 / 111, Medium 138 to 148 / 65 to 108, High 119 / 96 to 101. The slowest-1% figure moves with what else the PC is doing. Measured in 0.6.0 only: Ultra 66 / 60; Medium in a monsoon from the cockpit 98 / 75, and at night with busy traffic 124 / 105. About 1.1 to 1.5 GB of video memory for the whole PC and 2 GB of RAM. A laptop RTX 3050 has not been measured.
+Packaged 0.13.0, 1080p Medium, RTX 4050 Laptop, normal traffic (average / slowest 1%): Sawantwadi by day 132 / 111, by night from the cockpit 131 / 97; Amboli outside from km 1.5 113 / 99, the same as 0.12.0 measured on the same day (112 / 99). Packaged 0.12.0, 1080p Medium, RTX 4050 Laptop, normal traffic (average / slowest 1%): cockpit 151 / 116, outside 148 / 129; 0.11.0 gave 151 / 118 and 148 / 130. Packaged 0.9.0, 1080p, RTX 4050 Laptop (average / slowest 1%): Medium 146 / 112 and High 114 / 99 with normal traffic and hazards, Medium 126 / 71 in a six-car race. Packaged 0.8.0, 1080p, RTX 4050 Laptop, Amboli from km 1.5 in the Skynix with normal traffic (average / slowest 1%, frames a second): Medium 149 / 128, High 114 / 101, with about 1.1 to 1.3 GB of video memory for the whole PC and 2 GB of RAM. Earlier, packaged 0.7.0, 1080p, RTX 4050 Laptop, from km 1.5 in the Skynix with normal traffic (average / slowest 1%, frames a second): Low 184 / 111, Medium 138 to 148 / 65 to 108, High 119 / 96 to 101. The slowest-1% figure moves with what else the PC is doing. Measured in 0.6.0 only: Ultra 66 / 60; Medium in a monsoon from the cockpit 98 / 75, and at night with busy traffic 124 / 105. About 1.1 to 1.5 GB of video memory for the whole PC and 2 GB of RAM. A laptop RTX 3050 has not been measured.
 
 ## DLSS
 NVIDIA has only a beta plugin for Unreal 5.9, which it says is not for shipping. It was tried in a separate copy, not in this project. With the plugin in `RedlineValley/Plugins` (DLSS and StreamlineNGXCommon) and enabled in the .uproject, Settings > Video > Upscaling shows DLSS on RTX cards; without it nothing changes.

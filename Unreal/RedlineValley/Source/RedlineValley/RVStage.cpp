@@ -59,7 +59,7 @@ void FRVStage::Begin(const FString& ProfilePath,const FRVCarState& P,bool bCanRa
 	*this=FRVStage();
 	const FRVTrack& T=FRVTrack::Get();
 	Length=T.Length();
-	Furthest=Start=P.S;
+	Furthest=Start=P.Main;
 	bPractice=Start>0;
 	bRanked=bCanRank && !bPractice && !ProfilePath.IsEmpty();
 	Base=ProfilePath+TEXT(".")+T.Key();
@@ -167,8 +167,8 @@ void FRVStage::Step(const FRVCarState& P)
 	const double Dt=FMath::Clamp(P.Time-LastTime,0.,.05);
 	LastTime=P.Time;
 	const bool bHit=Impacts!=P.Impacts; Impacts=P.Impacts;
-	if(!Best.IsEmpty()) Delta=P.Time-TimeAt(P.S);
-	if(Sector<3 && P.S>=Length*(Sector+1)/3.-.001)
+	if(!Best.IsEmpty()) Delta=P.Time-TimeAt(P.Main);
+	if(Sector<3 && P.Main>=Length*(Sector+1)/3.-.001)
 	{
 		const double Lap=P.Time-LastSplit;
 		Split[Sector]=Lap; LastSplit=P.Time;
@@ -180,7 +180,7 @@ void FRVStage::Step(const FRVCarState& P)
 		Sector++;
 	}
 	if(Gate>=3) return;
-	if(P.S<Gates[Gate].Begin)
+	if(P.Main<Gates[Gate].Begin)
 	{
 		Gates[Gate].Grace=0;
 		Gates[Gate].Chain=1;
@@ -189,21 +189,21 @@ void FRVStage::Step(const FRVCarState& P)
 	FGate& G=Gates[Gate];
 	if(G.Entered<0) G.Entered=P.Time;
 	if(Gate==0) G.Value=FMath::Max(0.,P.V*3.6);
-	if(Gate==2) G.Value=(P.S-G.Begin)*3.6/FMath::Max(.01,P.Time-G.Entered);
+	if(Gate==2) G.Value=(P.Main-G.Begin)*3.6/FMath::Max(.01,P.Time-G.Entered);
 	if(Gate==1)
 	{
 		G.Grace-=Dt;
 		if(bHit || P.Wall){G.Chain=1;G.Grace=0;}
-		else if(P.Skid && P.Slip>.135 && P.V>6 && P.S>Furthest)
+		else if(P.Skid && P.Slip>.135 && P.V>6 && P.Main>Furthest)
 		{
 			G.Grace=1.25;
 			G.Chain=FMath::Min(5.,G.Chain+Dt*.55);
-			G.Value+=FMath::Min(P.S-Furthest,Dt*65)*P.Slip*18*G.Chain;
+			G.Value+=FMath::Min(P.Main-Furthest,Dt*65)*P.Slip*18*G.Chain;
 		}
 		else if(G.Grace<=0) G.Chain=1;
 	}
-	Furthest=FMath::Max(Furthest,P.S);
-	if(P.S<G.End) return;
+	Furthest=FMath::Max(Furthest,P.Main);
+	if(P.Main<G.End) return;
 	G.bDone=true;
 	bool bPB=G.Value>G.Top[0] && bRanked;
 	if(bRanked && G.Value>0)
@@ -242,7 +242,7 @@ FString FRVStage::Check(const FString& Path)
 	const int32 Steps=FMath::CeilToInt(T.Length());
 	for(int32 I=1;I<=Steps;++I)
 	{
-		P.S=FMath::Min(T.Length(),double(I));P.Time=P.S/20.;P.V=20;
+		P.S=P.Main=FMath::Min(T.Length(),double(I));P.Time=P.S/20.;P.V=20;
 		const auto At=T.At(P.S); P.X=At.X;P.Y=T.Height(P.S);P.Z=At.Y;P.A=T.Angle(P.S);
 		P.Skid=1;P.Slip=.4;P.bFinished=I==Steps; A.Step(P);
 	}
