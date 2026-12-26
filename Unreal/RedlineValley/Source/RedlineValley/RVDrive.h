@@ -46,6 +46,7 @@ struct FRVCarState
 namespace RVDrive
 {
 	FRVCarState Start(double S, int32 Car, const FRVTune& Tune = FRVTune());
+	FRVCarState Arrive(int32 Place, int32 Car, const FRVTune& Tune = FRVTune()); // a free drive, from beside a place in the town
 	const FRVCarSpec& Spec(const FRVCarState& P);
 	void Step(FRVCarState& P, const FRVInput& K, double D);
 	bool SelectGear(FRVCarState& P, int32 G);

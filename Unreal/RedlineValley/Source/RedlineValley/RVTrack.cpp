@@ -377,6 +377,72 @@ double FRVTrack::Surface(double X, double Z, double Other) const
 	return Weight > 1e-6 ? Sum / Weight : Other;
 }
 
+// Where the landmarks of town.rvc stand.
+const TArray<FRVPlace>& FRVTrack::Places()
+{
+	static const TArray<FRVPlace> List = {
+		{TEXT("Moti Talav"), TEXT("The lake in the middle of the town, with the main road along its shore."), -205, 640},
+		{TEXT("Palace and Lester Gate"), TEXT("The royal palace of Sawantwadi stands behind its old gate."), -418.15, 704.07},
+		{TEXT("ST bus stand"), TEXT("Red buses, rickshaws and busy shops all round."), -211.96, 1099.11},
+		{TEXT("Chitar Ali"), TEXT("The lane of the wooden toy makers."), -38.81, 803.73},
+		{TEXT("Market"), TEXT("Ubha Bazaar: narrow streets, stalls and Marathi signs."), -27.31, 852.73},
+		{TEXT("Atmeshwar temple"), TEXT("A quiet corner on the west side of the town."), 357.8, 1180.6},
+		{TEXT("Petrol pump"), TEXT("At the north end, where the lanes turn into open country."), 190.4, 1555.6},
+		{TEXT("College"), TEXT("On the main road, with the lake across from it."), -199.74, 491.88},
+		{TEXT("Shiv Udyan garden"), TEXT("The town garden under its palms."), -236.02, 189.74},
+		{TEXT("Old jail"), TEXT("The district jail and the lanes behind it."), -355.13, 13.8},
+		{TEXT("Gymkhana ground"), TEXT("The sports ground on the way out of the town."), -566.22, 1315.24},
+		{TEXT("Road to Amboli"), TEXT("The last houses. Go straight on for the ghat, or turn round for the town."), -960, 1375}};
+	return List;
+}
+
+int32 FRVTrack::TownGhat() { static const int32 G = Find(TEXT("sawantwadi")); return G; }
+
+const TArray<TArray<FVector2D>>& FRVTrack::Plan()
+{
+	static TArray<TArray<FVector2D>> Lines;
+	if (Lines.Num()) return Lines;
+	FString Text;
+	TSharedPtr<FJsonObject> O;
+	TArray<FVector2D>& Road = Lines.AddDefaulted_GetRef();
+	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Data/sawantwadi_town.json"))) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), O) || !O.IsValid()) return Lines;
+	double Far = 0;
+	const TArray<FVector>& Whole = Shape(TownGhat());
+	for (int32 i = 0; i < Whole.Num() && Far < O->GetNumberField(TEXT("town")); ++i) { Road.Add(FVector2D(Whole[i].X, Whole[i].Y)); if (i) Far += FVector2D::Distance(Road[i], Road[i - 1]); }
+	auto Read = [&](const TArray<TSharedPtr<FJsonValue>>& From, int32 Each, int32 Skip)
+	{
+		TArray<FVector2D>& Out = Lines.AddDefaulted_GetRef();
+		const int32 Num = From.Num() / Each;
+		for (int32 i = 0; i < Num; ++i) if (i % Skip == 0 || i == Num - 1) Out.Add(FVector2D(From[i * Each]->AsNumber(), From[i * Each + 1]->AsNumber()));
+	};
+	for (const auto& E : O->GetArrayField(TEXT("streets"))) Read(E->AsObject()->GetArrayField(TEXT("line")), 3, 6);
+	Read(O->GetArrayField(TEXT("lake")), 2, 1);
+	if (Lines.Last().Num()) { const FVector2D First = Lines.Last()[0]; Lines.Last().Add(First); }
+	return Lines;
+}
+
+bool FRVTrack::Beside(int32 Place, double& OutS, bool& bBack) const
+{
+	if (Town <= 0 || !Places().IsValidIndex(Place)) return false;
+	const FVector2D Goal(Places()[Place].X, Places()[Place].Z);
+	int32 On = 0; double Best = 1e18, S = 0;
+	for (int32 k = 0; k < All.Num(); ++k) for (double Q = 0; Q <= All[k].Long; Q += 2)
+	{
+		const double Where = All[k].Base + Q;
+		if (k == 0 && Out(Where) > Town) continue;
+		if (const double D = FVector2D::DistSquared(At(Where), Goal); D < Best) { Best = D; On = k; S = Where; }
+	}
+	// Towards the open end; with both open, where there is more road ahead. On the main road, towards the ghat.
+	const FStreet& R = All[On];
+	const double Before = S - R.Base, After = R.Base + R.Long - S;
+	bBack = On == 0 ? bDown : R.Shut[0] != R.Shut[1] ? R.Shut[1] : Before > After;
+	const double Edge = FMath::Min(12.0, R.Long / 2);
+	// The further off it stands, the earlier the start, so that it is in the picture.
+	const double Early = FMath::Clamp(FMath::Sqrt(Best) * 1.5, 26.0, 75.0);
+	OutS = FMath::Clamp(S + (bBack ? Early : -Early), R.Base + Edge, R.Base + R.Long - Edge);
+	return true;
+}
+
 bool FRVTrack::MainAt(double X, double Z, double& OutS, double& OutSide) const
 {
 	FHits Near;

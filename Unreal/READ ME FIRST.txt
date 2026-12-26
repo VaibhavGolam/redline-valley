@@ -1,4 +1,4 @@
-REDLINE VALLEY 0.13.0 - Sawantwadi
+REDLINE VALLEY 0.13.1 - Sawantwadi
 
 TO START
 1. Unzip the whole folder first. Do not run the game from inside the zip.
@@ -7,6 +7,10 @@ TO START
    It may install a Microsoft Visual C++ file the first time: allow it.
 3. You need Windows 10 or 11, 64-bit, and a graphics card with DirectX 12 (made for a laptop RTX 3050 or better).
    If it is slow: Settings > Video > Graphics > Medium or Low.
+
+NEW IN 0.13.1: FREE ROAM
+Main menu > Free roam. Choose one of twelve places on the town map and drive from there: no clock, no finish,
+every street open. The gold dots on the small map are the places. Esc > Go to a place takes you to another one.
 
 NEW IN 0.13: THE TOWN OF SAWANTWADI
 Main menu > Roads > Sawantwadi to Amboli. 30 km: through the town, past the lake, then the whole ghat.

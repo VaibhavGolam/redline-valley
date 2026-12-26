@@ -213,6 +213,22 @@ FRVCarState RVDrive::Start(double S, int32 Car, const FRVTune& Tune)
 	return P;
 }
 
+FRVCarState RVDrive::Arrive(int32 Place, int32 Car, const FRVTune& Tune)
+{
+	const FRVTrack& T = FRVTrack::Get();
+	double S = 0; bool bBack = false;
+	T.Beside(Place, S, bBack);
+	FRVCarState P = Start(S, Car, Tune);
+	// On the left of the street, whichever way the car faces, and clear of the kerb of a narrow one.
+	const double Lane = FMath::Clamp(T.Half(S) - 1.35, .4, 2.15) * (bBack ? -1 : 1), A = T.Angle(S);
+	const FVector2D C = T.At(S);
+	P.X = C.X + Lane * FMath::Cos(A); P.Z = C.Y - Lane * FMath::Sin(A); P.Side = Lane;
+	if (bBack) { P.A = Wrap(A + UE_DOUBLE_PI); P.Slope = -P.Slope; }
+	P.Y = T.Surface(P.X, P.Z, P.Y);
+	if (FRVTrack::IsStreet(S)) { double M = 0, Off = 0; if (T.MainAt(P.X, P.Z, M, Off)) P.Main = M; }
+	return P;
+}
+
 FString RVDrive::Label(const FRVCarState& P)
 {
 	if (P.Gear < 0) return TEXT("N");
@@ -667,6 +683,37 @@ void RVDrive::Trace(const FString& File)
 
 namespace
 {
+	// Every start of a free drive: ten seconds along the street must bring the car away without a knock.
+	FString Arrivals()
+	{
+		const FRVTrack& T = FRVTrack::Get();
+		FString Out; int32 Good = 0;
+		const int32 Num = FRVTrack::Places().Num();
+		for (int32 i = 0; i < Num; ++i)
+		{
+			FRVCarState P = RVDrive::Arrive(i, i * 2 % FRVFleet::Get().Cars.Num());
+			const double From = P.S, X = P.X, Z = P.Z, Side0 = P.Side, Off = FVector2D::Distance(FVector2D(X, Z), FVector2D(FRVTrack::Places()[i].X, FRVTrack::Places()[i].Z));
+			const bool bBack = FMath::Cos(P.A - T.Angle(P.S)) < 0;
+			bool bOk = FMath::Abs(P.Side) < T.Half(P.S) && T.InTown(P.S) && Off < 130;
+			double Jump = 0;
+			for (int32 n = 0; n < 120 * 6; ++n)
+			{
+				const double Way = FMath::Cos(P.A - T.Angle(P.S)) >= 0 ? 0 : UE_DOUBLE_PI;
+				FRVInput K;
+				K.Steer = float(FMath::Clamp(-2 * (Wrap(T.Angle(P.S + (Way ? -7 : 7)) + Way - P.A) - (Way ? -1 : 1) * P.Side * .08), -1.0, 1.0));
+				K.Throttle = P.V < 7 ? 1 : 0;
+				const FVector2D Was(P.X, P.Z);
+				RVDrive::Step(P, K, 1.0 / 120);
+				Jump = FMath::Max(Jump, FVector2D::Distance(Was, FVector2D(P.X, P.Z)));
+			}
+			const double Gone = FVector2D::Distance(FVector2D(P.X, P.Z), FVector2D(X, Z));
+			bOk &= P.Impacts == 0 && Gone > 14 && Jump < .3;
+			Good += bOk;
+			Out += FString::Printf(TEXT("place %-24s street %2d at %6.1f%s side %+.2f, %3.0f m from it, %3.0f m driven, %d knocks, jump %.2f  %s\n"), FRVTrack::Places()[i].Name, T.Which(From), From - T.Streets()[T.Which(From)].Base, bBack ? TEXT(" back") : TEXT("     "), Side0, Off, Gone, P.Impacts, Jump, bOk ? TEXT("ok") : TEXT("WRONG"));
+		}
+		return Out + FString::Printf(TEXT("places: %d of %d right\n"), Good, Num);
+	}
+
 	// Drives about the town at random, bumping into everything: the car must never leave the streets, jump or drop.
 	FString Wander()
 	{
@@ -713,6 +760,7 @@ namespace
 		});
 		FString Out; int32 Worse = 0, Turns = 0, Knocks = 0; double Km = 0;
 		for (int32 k = 0; k < Num; ++k) { Turns += Changes[k]; Km += Far[k] / 1000; Knocks += Hits[k]; if (!Bad[k].IsEmpty()) { ++Worse; Out += FString::Printf(TEXT("wander %d:%s\n"), k, *Bad[k]); } }
+		Out += Arrivals();
 		return Out + FString::Printf(TEXT("%s wander: %d drives, %.0f km, %d turns into other streets, %d knocks, %d drives with a fault\n"), *T.Key(), Num, Km, Turns, Knocks, Worse);
 	}
 }

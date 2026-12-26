@@ -11,8 +11,36 @@
 #include "ProceduralMeshComponent.h"
 #include "Engine/World.h"
 
+// The list of places, from the title or from a pause.
+void ARVCar::OpenRoam()
+{
+	RoamFrom = Screen == ERVScreen::Paused ? ERVScreen::Paused : ERVScreen::Title;
+	Screen = ERVScreen::Roam;
+	NoticeUntil = 0;
+	MenuIndex = Roam >= 0 ? Roam : RoamRow;
+}
+
+void ARVCar::StartRoam(int32 Place)
+{
+	double S = 0; bool bBack = false;
+	if (!FRVTrack::Get().Beside(Place, S, bBack)) { ToTitle(); return; }
+	Roam = RoamRow = Place;
+	StartS = S;
+	StartDrive();
+	Message(FRVTrack::Places()[Place].Name);
+}
+
+int32 ARVCar::NearestPlace(double& Metres) const
+{
+	int32 At = 0; Metres = 1e9;
+	const TArray<FRVPlace>& All = FRVTrack::Places();
+	for (int32 i = 0; i < All.Num(); ++i) if (const double D = FVector2D::Distance(FVector2D(P.X, P.Z), FVector2D(All[i].X, All[i].Z)); D < Metres) { Metres = D; At = i; }
+	return At;
+}
+
 void ARVCar::StartSolo()
 {
+	if (Roaming()) { StartRoam(Roam); return; }
 	StartS=FMath::Clamp(1000.*Option(RVOpt::PracticeKm),0.,FMath::Max(0.,FRVTrack::Get().Length()-300));
 	StartDrive();
 }

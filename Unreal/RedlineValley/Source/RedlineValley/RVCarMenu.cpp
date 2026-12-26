@@ -187,7 +187,8 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 	{
 	case ERVScreen::Title:
 		Add(ERVRow::Start, Option(RVOpt::PracticeKm) ? TEXT("Practice") : TEXT("Start drive"), TEXT("i-drive"), TEXT("Race the clock or select a practice start in Settings / Race."));
-		{ FRVMenuRow& R = Add(ERVRow::Road, TEXT("Road"), TEXT("i-road"), TEXT("Eight ghats, up or down.")); R.Value = FRVTrack::Get().Info().Name; R.bPlain = true; }
+		{ FRVMenuRow& R = Add(ERVRow::Roam, TEXT("Free roam"), TEXT("i-road"), TEXT("The town of Sawantwadi with no clock and no finish. Choose where to begin.")); R.Value = TEXT("Sawantwadi"); R.bPlain = true; }
+		{ FRVMenuRow& R = Add(ERVRow::Road, TEXT("Road"), TEXT("i-road"), TEXT("Eight ghats and the town of Sawantwadi, up or down.")); R.Value = FRVTrack::Get().Info().Name; R.bPlain = true; }
 		{ FRVMenuRow& R = Add(ERVRow::Board, TEXT("Ghat Legends"), TEXT("i-rival"), TEXT("Twelve rivals, each on their home road. Beat one to take their place and a special part.")); R.Value = Place() == 1 ? FString(TEXT("You lead")) : FString::Printf(TEXT("Place %d"), Place()); R.bPlain = true; }
 		Add(ERVRow::Friends, TEXT("Race friends"), TEXT("i-friends"), TEXT("Two to six players, over the internet or on the same Wi-Fi."));
 		Add(ERVRow::Car, TEXT("Car"), TEXT("i-car"), FRVProfile::bShop ? TEXT("Your own cars. Left and right to change; more are under Career.") : TEXT("Every car is unlocked. Left and right to change.")).Value = C.Name;
@@ -201,7 +202,8 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 	case ERVScreen::Paused:
 		Add(ERVRow::Resume, TEXT("Resume"), TEXT("i-drive"));
 		if (!Racing() && Stage.Tape.Num()>2) Add(ERVRow::Replay, TEXT("Watch replay"), TEXT("i-time"));
-		if (!Racing() || Foe >= 0) Add(ERVRow::Restart, TEXT("Restart"), TEXT("i-time"));
+		if (Roaming()) Add(ERVRow::Roam, TEXT("Go to a place"), TEXT("i-road"));
+		if (!Racing() || Foe >= 0) Add(ERVRow::Restart, Roaming() ? TEXT("Back to the start") : TEXT("Restart"), TEXT("i-time"));
 		{ FRVMenuRow& R = Add(ERVRow::Option, TEXT("Radio"), TEXT("i-radio")); R.Index = RVOpt::Radio; R.Value = RVSettings::Text(RVOpt::Radio, Option(RVOpt::Radio)); }
 		Add(ERVRow::Settings, TEXT("Settings"), TEXT("i-settings"));
 		if (Foe >= 0) Add(ERVRow::Board, TEXT("Leave the race"), TEXT("i-rival")); else if (Racing()) Add(ERVRow::Leave, TEXT("Leave the race"), TEXT("i-friends")); else Add(ERVRow::Menu, TEXT("Main menu"), TEXT("i-garage"));
@@ -261,6 +263,9 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 			if (g == MenuIndex) R.Value = FRVTrack::WayOf(g, bWantDown);
 			else { const double A = Profile.Best(FRVTrack::KeyOf(g, bWantDown)); if (A > 0) { R.Value = RV::Clock(A); R.bPlain = true; } }
 		}
+		break;
+	case ERVScreen::Roam:
+		for (int32 i = 0; i < FRVTrack::Places().Num(); ++i) Add(ERVRow::Place, FRVTrack::Places()[i].Name).Index = i;
 		break;
 	case ERVScreen::Settings:
 		for (int32 i = 0; i < RVOpt::Num; ++i)
@@ -439,6 +444,13 @@ void ARVCar::ChooseMenu(int32 Step)
 	case ERVRow::Career: OpenCareer(); break;
 	case ERVRow::Mode: Through(FRVProfile::bShop ? TEXT("Sandbox") : TEXT("Career"), [this] { SwitchMode(); }); break;
 	case ERVRow::Road: OpenRoads(); break;
+	case ERVRow::Roam: OpenRoam(); break;
+	case ERVRow::Place:
+		if (Step) break;
+		// With the town already built this is only the curtain.
+		if (FRVTrack::Get().Town > 0 && !FRVTrack::Get().bDown) Through(FRVTrack::Places()[Row.Index].Name, [this, To = Row.Index] { StartRoam(To); });
+		else OpenRoad(FRVTrack::TownGhat(), false, [this, To = Row.Index] { StartRoam(To); });
+		break;
 	case ERVRow::Board: if (Screen == ERVScreen::Title) OpenLegends(); else Through(TEXT("Ghat Legends"), [this] { OpenLegends(); }); break;
 	case ERVRow::Legend: if (!Step) RaceLegend(Row.Index); break;
 	case ERVRow::Ghat:
@@ -511,6 +523,7 @@ void ARVCar::Back()
 	case ERVScreen::Lobby: LeaveLobby(); ToTitle(); break;
 	case ERVScreen::Legends: Screen = ERVScreen::Title; MenuIndex = 0; break;
 	case ERVScreen::Roads: Screen = RoadsFrom; MenuIndex = 0; break;
+	case ERVScreen::Roam: RoamRow = MenuIndex; Screen = RoamFrom; MenuIndex = 1; break;
 	default: break;
 	}
 }
@@ -630,7 +643,7 @@ void ARVCar::HandleKeys(APlayerController* PC)
 		return;
 	}
 	if (bSelect) ChooseMenu();
-	else if (Screen == ERVScreen::Roads && Hit(EKeys::BackSpace)) Back();
+	else if ((Screen == ERVScreen::Roads || Screen == ERVScreen::Roam) && Hit(EKeys::BackSpace)) Back();
 	else if (bLeave || (Screen == ERVScreen::Paused && (Hit(EKeys::P) || Hit(EKeys::Gamepad_Special_Right)))) Back();
 }
 
@@ -723,7 +736,7 @@ void ARVCar::MouseKeys(APlayerController* PC)
 	case ERVHit::More: ChooseMenu(1); break;
 	case ERVHit::Slide: bSliding = true; SlideRow = At.Index; SlideBox = At.Area; break;
 	case ERVHit::Tab: PickTab(At.Index); break;
-	case ERVHit::Accept: if (Screen == ERVScreen::Garage) CloseGarage(true); else if (Screen == ERVScreen::Roads || Screen == ERVScreen::Legends || Screen == ERVScreen::Career) ChooseMenu(); else if (Screen == ERVScreen::Wardrobe) CloseWardrobe(true); break;
+	case ERVHit::Accept: if (Screen == ERVScreen::Garage) CloseGarage(true); else if (Screen == ERVScreen::Roads || Screen == ERVScreen::Roam || Screen == ERVScreen::Legends || Screen == ERVScreen::Career) ChooseMenu(); else if (Screen == ERVScreen::Wardrobe) CloseWardrobe(true); break;
 	case ERVHit::Cancel: Back(); break;
 	case ERVHit::Factory: if (Screen == ERVScreen::Wardrobe) { ShuffleLook(); break; } Draft = FRVBuild(); DressCar(Draft); break;
 	case ERVHit::Whole: bWholeCar = !bWholeCar; break;

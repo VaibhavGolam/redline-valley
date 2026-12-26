@@ -30,6 +30,9 @@ struct FRVGhat
 	const TCHAR* Second = nullptr;
 };
 
+// Somewhere in the town to begin a free drive.
+struct FRVPlace { const TCHAR* Name; const TCHAR* About; double X, Z; };
+
 // The chosen ghat's road and the terrain around it, read from Content/Data.
 class FRVTrack
 {
@@ -91,6 +94,11 @@ public:
 	bool MainAt(double X, double Z, double& OutS, double& OutSide) const;
 	static void OpenStreets(bool bWant) { Mine().bOpen = bWant; } // shut in races: everyone takes the same way
 	bool StreetsOpen() const { return bOpen && All.Num() > 1; }
+	static const TArray<FRVPlace>& Places();
+	static int32 TownGhat();                           // the road that begins in the town
+	static const TArray<TArray<FVector2D>>& Plan();    // for the map: the main road, the streets, and the lake last
+	// The street beside a place, a little before it. bBack: facing the way S falls.
+	bool Beside(int32 Place, double& OutS, bool& bBack) const;
 
 private:
 	bool bOpen = true;

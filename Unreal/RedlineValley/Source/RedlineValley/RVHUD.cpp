@@ -318,8 +318,9 @@ void ARVHUD::DrawHUD()
 	case ERVScreen::Lobby: DrawLobby(); break;
 	case ERVScreen::Career: DrawCareer(); break;
 	case ERVScreen::Roads: DrawRoads(); break;
+	case ERVScreen::Roam: DrawRoam(); break;
 	case ERVScreen::Legends: DrawLegends(); break;
-	case ERVScreen::Paused: DrawSide(FString(FRVTrack::Get().Info().Name) + TEXT("   ") + Fmt(Car->State().Time), TEXT("Paused")); break;
+	case ERVScreen::Paused: if (Car->Roaming()) DrawSide(TEXT("Free roam   \u00B7   Sawantwadi"), TEXT("Paused")); else DrawSide(FString(FRVTrack::Get().Info().Name) + TEXT("   ") + Fmt(Car->State().Time), TEXT("Paused")); break;
 	case ERVScreen::Finished:
 	{
 		const double T = Car->State().Time, Best = Car->BestHere();
@@ -448,7 +449,8 @@ void ARVHUD::DrawTitle()
 	Text(FString(G.Name) + TEXT("  \u00B7  ") + Here.Way(), X + 30, Y, 27, Cream, EFace::Heavy, EAlign::Left, true);
 	Text(FString::Printf(TEXT("%.2f km   \u00B7   %d m to %d m"), G.Km, Here.bDown ? G.High : G.Low, Here.bDown || G.Second ? G.Low : G.High) + (Best > 0 ? TEXT("   \u00B7   best ") + Fmt(Best) : FString()), X + 30, Y + 34, 18, Gold, EFace::Bold, EAlign::Left, true);
 	List(X, Y + 72, Wide, Car->MenuRows().Num() > 10 ? 47 : 51, true);
-	Text(FRVProfile::bShop ? TEXT("V0.11   /   CAREER") : TEXT("V0.11   /   SANDBOX"),W()-46,72,16,Dim,EFace::Heavy,EAlign::Right,true);
+	static const FString Version = [] { FString V; GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), V, GGameIni); return V; }();
+	Text(TEXT("V") + Version + (FRVProfile::bShop ? TEXT("   /   CAREER") : TEXT("   /   SANDBOX")),W()-46,72,16,Dim,EFace::Heavy,EAlign::Right,true);
 	Coins(W() - 40, 104);
 
 	DrawCar(W() - 520, H() - 330);
@@ -602,9 +604,16 @@ void ARVHUD::DrawMap()
 		}
 		Draw(0, T.Length(), 11, FLinearColor(.02f, .03f, .03f, .9f));
 		Draw(0, T.Length(), 6.5f, Cream);
-		Draw(P.Main, P.Main + 700, 6.5f, FLinearColor(FColor(0xff, 0x52, 0x5f)));
+		if (!Car->Roaming()) Draw(P.Main, P.Main + 700, 6.5f, FLinearColor(FColor(0xff, 0x52, 0x5f)));
 	}
 	Picture(TEXT("ring"), CX - D / 2, CY - D / 2, D, D);
+	if (Car->Roaming()) for (const FRVPlace& Q : FRVTrack::Places())
+	{
+		const FVector2D F = On(FVector2D(Q.X, Q.Z));
+		if (F.Size() > R - 10) continue;
+		Picture(TEXT("dot"), CX + F.X - 9, CY + F.Y - 9, 18, 18, FLinearColor(.01f, .012f, .02f));
+		Picture(TEXT("dot"), CX + F.X - 6.5f, CY + F.Y - 6.5f, 13, 13, Gold);
+	}
 	for (const FRVHazard& Z : RVHazards::All())
 	{
 		if (!RVHazards::IsLive(Z)) continue;
@@ -647,20 +656,32 @@ void ARVHUD::DrawDriving()
 	const bool bNow = Car->Screen == ERVScreen::Driving;
 	// Stage, clock and how much of the climb is done.
 	Picture(TEXT("fade"), 0, 30, 620, 124, FLinearColor(.004f, .006f, .012f, .82f));
-	Text(Fmt(P.Time), 44, 30, 50, Cream, EFace::Heavy, EAlign::Left, true);
-	if (Car->BestHere() > 0) Text(TEXT("best ") + Fmt(Car->BestHere()), 250, 56, 19, Dim, EFace::Bold, EAlign::Left, true);
+	const bool bRoam = Car->Roaming();
+	if (bRoam)
+	{
+		double Off = 0;
+		const FString Name = FRVTrack::Places()[Car->NearestPlace(Off)].Name;
+		Text(TEXT("Free roam"), 44, 32, 46, Cream, EFace::Heavy, EAlign::Left, true);
+		const float Wide = Text(Name, 46, 92, 21, Gold, EFace::Heavy, EAlign::Left, true);
+		Text(Off < 60 ? FString(TEXT("here")) : Off < 1000 ? FString::Printf(TEXT("%d m away"), int32(FMath::RoundToInt(Off / 10)) * 10) : FString::Printf(TEXT("%.1f km away"), Off / 1000), 62 + Wide, 94, 19, Cream, EFace::Bold, EAlign::Left, true);
+	}
+	else Text(Fmt(P.Time), 44, 30, 50, Cream, EFace::Heavy, EAlign::Left, true);
+	if (!bRoam && Car->BestHere() > 0) Text(TEXT("best ") + Fmt(Car->BestHere()), 250, 56, 19, Dim, EFace::Bold, EAlign::Left, true);
 	const double Long = FMath::Max(1.0, T.Length()), Done = FMath::Clamp(P.Main / Long, 0.0, 1.0);
+	if (!bRoam)
+	{
 	const float NameWide = Text(T.Info().Name, 46, 92, 21, Gold, EFace::Heavy, EAlign::Left, true);
 	Text(FString::Printf(TEXT("%.1f km left   %.0f m   %+.0f%%"), FMath::Max(0.0, Long - P.Main) / 1000, P.Y, T.IsValid() ? T.Grade(P.S) * 100 : 0), 62 + NameWide, 94, 19, Cream, EFace::Bold, EAlign::Left, true);
 	Fill(46, 128, 400, 5, FLinearColor(1, 1, 1, .2f));
 	Fill(46, 128, 400 * Done, 5, Red);
 	Picture(TEXT("dot"), 46 + 400 * Done - 8, 122.5f, 16, 16, Cream);
+	}
 	if (bNow || Car->Screen == ERVScreen::Finished) DrawGauge();
 	if (bNow) DrawMap();
 	if(bNow)
 	{
 		const FRVStage& Run=Car->Stage;
-		const bool bSolo=!Car->Racing();
+		const bool bSolo=!Car->Racing() && !bRoam;
 		const float Y=150;
 		const FString Compound=RVSettings::Text(RVOpt::Compound,P.Compound);
 		const bool bHot=P.Fade>.05 || P.TyreC>121 || P.Wear>.75;
@@ -746,7 +767,7 @@ void ARVHUD::DrawSide(const FString& Kicker, const FString& Title)
 	Picture(TEXT("fade"), 0, 0, 980, H(), FLinearColor(.004f, .006f, .012f, .95f));
 	Heading(Kicker, Title, X, H() * .27f);
 	List(X, H() * .27f + 112, Wide, 62, true);
-	if(!Car->Racing() && Car->Stage.Length>0)
+	if(!Car->Racing() && !Car->Roaming() && Car->Stage.Length>0)
 	{
 		const FRVStage& Run=Car->Stage;
 		const float SX=622,SY=H()*.27f;
@@ -1076,6 +1097,74 @@ void ARVHUD::DrawRoads()
 			Text(Facts[i].Key, FX, CY - 84, 17, Dim, EFace::Medium);
 			Text(Facts[i].Value, FX, CY - 60, 25, Cream, EFace::Heavy);
 		}
+	}
+}
+
+// Free roam: the places of the town, and its map.
+void ARVHUD::DrawRoam()
+{
+	const float X = 78, Wide = 520;
+	Picture(TEXT("fade"), 0, 0, 1300, H(), FLinearColor(.004f, .006f, .012f, .97f));
+	Fill(0, 0, W(), H(), FLinearColor(.004f, .006f, .012f, .45f));
+	Heading(TEXT("Free roam   \u00B7   no clock, no finish"), TEXT("Sawantwadi"), X, 54);
+	const TArray<FRVPlace>& All = FRVTrack::Places();
+	List(X, 160, Wide, 62, false);
+	Button(TEXT("Go there"), TEXT("Enter"), X, H() - 83, 200, Red, ERVHit::Accept);
+	Button(TEXT("Back"), TEXT("Esc"), X + 206, H() - 83, 150, FLinearColor(.05f, .06f, .085f, .95f), ERVHit::Cancel);
+
+	const int32 On = FMath::Clamp(Car->MenuIndex, 0, All.Num() - 1);
+	const float PX = X + Wide + 60, PW = FMath::Min(1080.f, W() - PX - 60), PY = 160, PH = H() - PY - 110;
+	Rounded(PX, PY, PW, PH, FLinearColor(.006f, .008f, .014f, .84f));
+	Text(All[On].Name, PX + 34, PY + 22, 40, Cream, EFace::Heavy);
+	Wrap(All[On].About, PX + 36, PY + 76, PW - 70, 20, Dim);
+	const TArray<TArray<FVector2D>>& Lines = FRVTrack::Plan();
+	if (Lines.Num() < 3) return;
+	FVector2D Lo(1e9, 1e9), Hi(-1e9, -1e9);
+	for (const TArray<FVector2D>& L : Lines) for (const FVector2D& Q : L) { Lo = FVector2D::Min(Lo, Q); Hi = FVector2D::Max(Hi, Q); }
+	// North up, east to the right: game x grows to the west.
+	const float Top = PY + 122, Tall = PH - 150;
+	const double Scale = FMath::Min((PW - 90) / (Hi.X - Lo.X), Tall / (Hi.Y - Lo.Y));
+	const FVector2D Mid = (Lo + Hi) / 2;
+	auto At = [&](const FVector2D& Q) { return FVector2D(PX + PW / 2, Top + Tall / 2) - (Q - Mid) * Scale; };
+	auto Lay = [&](const TArray<FVector2D>& L, float Thick, const FLinearColor& C) { for (int32 i = 0; i + 1 < L.Num(); ++i) Canvas->K2_DrawLine(At(L[i]) * U, At(L[i + 1]) * U, Thick * U, C); };
+	{
+		// The water, row by row between its shores.
+		const TArray<FVector2D>& Lake = Lines.Last();
+		TArray<FVector2D> Shore;
+		double Y0 = 1e9, Y1 = -1e9;
+		for (const FVector2D& Q : Lake) { Shore.Add(At(Q)); Y0 = FMath::Min(Y0, Shore.Last().Y); Y1 = FMath::Max(Y1, Shore.Last().Y); }
+		for (double Y = Y0; Y < Y1; Y += 2)
+		{
+			TArray<double, TInlineAllocator<8>> Cut;
+			for (int32 i = 0; i + 1 < Shore.Num(); ++i) if ((Shore[i].Y > Y) != (Shore[i + 1].Y > Y)) Cut.Add(Shore[i].X + (Shore[i + 1].X - Shore[i].X) * (Y - Shore[i].Y) / (Shore[i + 1].Y - Shore[i].Y));
+			Cut.Sort();
+			for (int32 i = 0; i + 1 < Cut.Num(); i += 2) Fill(float(Cut[i]), float(Y - 1), float(Cut[i + 1] - Cut[i]), 2.1f, FLinearColor(.03f, .13f, .21f));
+		}
+		Lay(Lake, 3, FLinearColor(.09f, .36f, .56f));
+	}
+	for (int32 k = 1; k + 1 < Lines.Num(); ++k) Lay(Lines[k], 3.2f, FLinearColor(.36f, .37f, .36f));
+	Lay(Lines[0], 9, FLinearColor(.02f, .03f, .03f));
+	Lay(Lines[0], 5, Cream);
+	for (int32 Pass = 0; Pass < 2; ++Pass) for (int32 i = 0; i < All.Num(); ++i)
+	{
+		if ((i == On) != (Pass == 1)) continue;
+		const FVector2D C = At(FVector2D(All[i].X, All[i].Z));
+		const float R = i == On ? 13 : 8;
+		Picture(TEXT("dot"), C.X - R - 4, C.Y - R - 4, 2 * R + 8, 2 * R + 8, FLinearColor(.01f, .012f, .02f));
+		Picture(TEXT("dot"), C.X - R, C.Y - R, 2 * R, 2 * R, i == On ? Red : Gold);
+		Press(C.X - 16, C.Y - 16, 32, 32, ERVHit::Row, i);
+		if (i != On) continue;
+		const float TW = Measure(All[i].Name, EFace::Heavy, 21).X;
+		const bool bLeft = C.X + TW + 60 > PX + PW;
+		Slab(bLeft ? C.X - TW - 58 : C.X + 18, C.Y - 19, TW + 40, 38, Ink);
+		Text(All[i].Name, bLeft ? C.X - 38 : C.X + 38, C.Y - 13, 21, Cream, EFace::Heavy, bLeft ? EAlign::Right : EAlign::Left);
+	}
+	if (Car->Roaming())
+	{
+		// Where the car is now.
+		const FRVCarState& P = Car->State();
+		const FVector2D C = At(FVector2D(P.X, P.Z));
+		if (C.X > PX + 20 && C.X < PX + PW - 20 && C.Y > PY + 100 && C.Y < PY + PH - 14) Picture(TEXT("arrow"), C.X - 15, C.Y - 15, 30, 30, FLinearColor::White, -float(FMath::RadiansToDegrees(P.A)));
 	}
 }
 

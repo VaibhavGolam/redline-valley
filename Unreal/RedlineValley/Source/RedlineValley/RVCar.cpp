@@ -581,6 +581,7 @@ bool ARVCar::RunTour(float DeltaSeconds)
 		for (const FRVHazard& H : RVHazards::All()) { FString Kind = W[i].Mid(4), Off; double Back = 20; if (Kind.Split(TEXT(":"), &Kind, &Off)) Back = FCString::Atod(*Off); if (H.S > StartS && Kind == Kinds[H.Kind]) { TestHazards = H.Set; StartS = H.S - Back; break; } }
 		W.RemoveAt(i--);
 	}
+	Roam = -1;
 	if (W[2] == TEXT("title")) ToTitle(); else StartDrive();
 	// "hands=steer,gear,brake,gas,handbrake,seconds" stops the driver part of the way through a movement;
 	// "look" looks down at the pedals; "swap=.3" stops a part half fitted.
@@ -654,6 +655,12 @@ bool ARVCar::RunTour(float DeltaSeconds)
 		// "career3:2" is the third row of the workshop.
 		if (W[2].StartsWith(TEXT("career"))) { FString A, B; if (!W[2].Mid(6).Split(TEXT(":"), &A, &B)) A = W[2].Mid(6); ToTitle(); OpenCareer(FCString::Atoi(*A)); MenuIndex = FCString::Atoi(*B); }
 		if (W[2] == TEXT("payslip")) { P.Time = 702.4; P.Damage = .22; P.Dents[1] = .6; P.S = FRVTrack::Get().Length(); Earn(2750, TEXT("Clean kilometres")); Earn(3120, TEXT("Drifts")); Gain(170); Finish(); }
+		// "roam3" begins a free drive at the fourth place, "places3" shows the list, "placed3" the list from a pause.
+		if (W[2].StartsWith(TEXT("roam"))) StartRoam(FCString::Atoi(*W[2].Mid(4)));
+		if (W[2].StartsWith(TEXT("places"))) { ToTitle(); OpenRoam(); MenuIndex = FCString::Atoi(*W[2].Mid(6)); }
+		if (W[2].StartsWith(TEXT("placed"))) { StartRoam(0); Screen = ERVScreen::Paused; OpenRoam(); MenuIndex = FCString::Atoi(*W[2].Mid(6)); }
+		if (W[2].StartsWith(TEXT("rested"))) { StartRoam(FCString::Atoi(*W[2].Mid(6))); Screen = ERVScreen::Paused; MenuIndex = 0; }
+		if (W[2] == TEXT("roamend")) { StartRoam(11); P = RVDrive::Start(FRVTrack::Get().Length() - 60, CarIndex, Tune); }
 		// "press=2" chooses the marked row twice, as Enter would.
 		for (int32 i = 5; i < W.Num(); ++i) if (W[i].StartsWith(TEXT("press="))) { for (int32 k = FCString::Atoi(*W[i].Mid(6)); k > 0; --k) ChooseMenu(); W.RemoveAt(i--); }
 		if (W[2].StartsWith(TEXT("roads"))) { ToTitle(); OpenRoads(); MenuIndex = FCString::Atoi(*W[2].Mid(5)); }
@@ -775,12 +782,12 @@ void ARVCar::StartDrive()
 	const bool bManual = bWantManual;
 	BookDrive();
 	FRVTrack::OpenStreets(Foe < 0 && !Link.IsUp()); // races keep to the main road
-	P = RVDrive::Start(StartS, CarIndex, Tune);
+	P = Roaming() ? RVDrive::Arrive(Roam, CarIndex, Tune) : RVDrive::Start(StartS, CarIndex, Tune);
 	Wound();
 	OpenBooks();
 	P.Compound=Option(RVOpt::Compound);
 	if(GhostCar){GhostCar->Destroy();GhostCar=nullptr;}
-	Stage.Begin((Foe>=0 || Link.IsUp())?FString():Profile.SavePath(),P,!bAuto && !bSlide && !Tour.Num() && Foe<0 && !Link.IsUp() && StartS<=0);
+	Stage.Begin((Foe>=0 || Link.IsUp() || Roaming())?FString():Profile.SavePath(),P,!bAuto && !bSlide && !Tour.Num() && Foe<0 && !Link.IsUp() && !Roaming() && StartS<=0);
 	MirrorDue[0]=MirrorDue[1]=0;
 	++Drives;
 	PlaceHazards(1 + Drives % 2);
@@ -808,7 +815,7 @@ void ARVCar::ToTitle()
 {
 	BookDrive();
 	LeaveLegend();
-	GoAt = 0;
+	GoAt = 0; Roam = -1;
 	HideOthers();
 	if (bDeal || (FRVProfile::bShop && Spec().Id != Profile.Current && Tour.Num() == 0)) { bDeal = false; LoadCar(FRVFleet::Get().Find(Profile.Current)); }
 	Screen = ERVScreen::Title;
@@ -938,6 +945,13 @@ void ARVCar::Tick(float DeltaSeconds)
 			RVDrive::Step(P, K, 1.0 / 120);
 			if(!Racing()) Stage.Step(P);
 			Acc -= 1.0 / 120;
+			if (P.bFinished && Roaming())
+			{
+				// The far end of the ghat is no finish here: the car stops, and may turn round.
+				P.bFinished = false;
+				P.X -= 2 * FMath::Sin(FRVTrack::Get().Angle(P.S)); P.Z -= 2 * FMath::Cos(FRVTrack::Get().Angle(P.S)); P.S = P.Main = P.S - 2;
+				Message(TEXT("The road ends here. Turn round, or pause and go to a place"));
+			}
 			if (P.bFinished)
 			{
 				if (Racing()) MyTime = P.Time = Now() - GoAt;

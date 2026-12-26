@@ -27,9 +27,9 @@ class ARVTraffic;
 class UFont;
 
 UENUM()
-enum class ERVScreen : uint8 { Title, Driving, Paused, Finished, Garage, Settings, Wardrobe, Lobby, Roads, Legends, Career };
+enum class ERVScreen : uint8 { Title, Driving, Paused, Finished, Garage, Settings, Wardrobe, Lobby, Roads, Legends, Career, Roam };
 
-enum class ERVRow : uint8 { Start, Friends, Car, Garage, Driver, Settings, Quit, Resume, Restart, Menu, Option, Defaults, Back, Part, Look, Shuffle, Keep, Host, Join, Code, Ready, Leave, Nearby, Paste, Name, Road, Ghat, Board, Legend, Replay,
+enum class ERVRow : uint8 { Start, Friends, Car, Garage, Driver, Settings, Quit, Resume, Restart, Menu, Option, Defaults, Back, Part, Look, Shuffle, Keep, Host, Join, Code, Ready, Leave, Nearby, Paste, Name, Road, Ghat, Board, Legend, Replay, Roam, Place,
 	Mode, Career, Daily, Contract, Condition, Info, NewCar, UsedCar, Repair, Service, FixAll, Grow, Sell, Special, Paintwork };
 struct FRVMenuRow
 {
@@ -95,6 +95,12 @@ public:
 	void UpdateMirrors(float Dt);
 	void PanelDamage();
 	void StartSolo();
+	// Free roam: the town with no clock and no finish. Which place it began at, -1 when not roaming.
+	int32 Roam = -1;
+	bool Roaming() const { return Roam >= 0; }
+	void OpenRoam();
+	void StartRoam(int32 Place);
+	int32 NearestPlace(double& Metres) const;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -164,7 +170,7 @@ public:
 	const TCHAR* Taunted = nullptr; double TauntAt = -99;
 	int32 Place() const;            // the player's own, 13 for a newcomer
 	bool MayRace(int32 Legend) const;
-	bool OnTitle() const { return Screen == ERVScreen::Title || Screen == ERVScreen::Lobby || Screen == ERVScreen::Roads || Screen == ERVScreen::Legends || Screen == ERVScreen::Career || (Screen == ERVScreen::Settings && Behind == ERVScreen::Title); }
+	bool OnTitle() const { return Screen == ERVScreen::Title || Screen == ERVScreen::Lobby || Screen == ERVScreen::Roads || Screen == ERVScreen::Legends || Screen == ERVScreen::Career || (Screen == ERVScreen::Roam && RoamFrom == ERVScreen::Title) || (Screen == ERVScreen::Settings && Behind == ERVScreen::Title); }
 	ARVTraffic* Traffic() const;
 	double PitRest = 0; bool bInWater = false; // hazards
 	int32 HazardSet = 1;
@@ -271,7 +277,8 @@ private:
 	FRVCarState FoeP;
 	RVDrive::FBot Bot;
 	void Touch(FRVCarState& Me, const FRVCarSpec& A, const FRVMoment& Them, const FRVCarSpec& B, double Dt, double& Closing) const;
-	ERVScreen RoadsFrom = ERVScreen::Title;
+	ERVScreen RoadsFrom = ERVScreen::Title, RoamFrom = ERVScreen::Title;
+	int32 RoamRow = 0; // the row that was marked last
 	double CoverFrom = -1, CoverDone = -1;
 	int32 CoverFrames = 0;
 	FString MenuTest; // testing: -rvmenus=<folder> goes through the menus and pictures the curtain

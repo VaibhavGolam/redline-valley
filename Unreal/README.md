@@ -4,6 +4,12 @@ The Windows version of the browser game (ported from V28). It covers **eight gha
 
 To play, open `Unreal/Build/Windows/RedlineValley.exe`. Keep the whole `Windows` folder together; the .exe needs the files beside it.
 
+## 0.13.1 Free roam
+
+- **Free roam** in the main menu: twelve places on a map of Sawantwadi, no clock and no finish. `FRVTrack::Places` lists them, `FRVTrack::Beside` finds the street, `ARVCar::StartRoam` begins there. Pause > Go to a place moves on.
+- `-rvroads=FILE -rvroad=sawantwadi` also drives away from every start. Tour words: `roam3`, `places3`, `placed3`, `rested3`, `roamend`.
+- Same network version as 0.13.0 (6).
+
 ## 0.13.0 Sawantwadi
 
 - **A real town**: 30.18 km from Sawantwadi to Amboli, with 50 side streets, Moti Talav and the river. `tools/export-town.mjs` turns the map data in `Assets/Tracks/Sawantwadi` into `Content/Data/sawantwadi_*` (road, heights, streets). Map data (C) OpenStreetMap contributors (ODbL).

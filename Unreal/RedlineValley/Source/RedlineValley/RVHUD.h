@@ -66,6 +66,7 @@ private:
 	void DrawWardrobe();
 	void DrawLobby();
 	void DrawRoads();
+	void DrawRoam();
 	void DrawLegends();
 	int32 RoadSeen = 0;
 	void DrawRace();
