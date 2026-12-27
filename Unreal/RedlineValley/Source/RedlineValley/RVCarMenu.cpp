@@ -187,7 +187,7 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 	{
 	case ERVScreen::Title:
 		Add(ERVRow::Start, Option(RVOpt::PracticeKm) ? TEXT("Practice") : TEXT("Start drive"), TEXT("i-drive"), TEXT("Race the clock or select a practice start in Settings / Race."));
-		{ FRVMenuRow& R = Add(ERVRow::Roam, TEXT("Free roam"), TEXT("i-road"), TEXT("Sawantwadi. Press P for jobs, events and services. Career pays in rupees. Sandbox has unlimited funds.")); R.Value = TEXT("Sawantwadi"); R.bPlain = true; }
+		{ FRVMenuRow& R = Add(ERVRow::Roam, TEXT("Free roam"), TEXT("i-road"), TEXT("The town of Sawantwadi with no clock and no finish. Choose where to begin.")); R.Value = TEXT("Sawantwadi"); R.bPlain = true; }
 		{ FRVMenuRow& R = Add(ERVRow::Road, TEXT("Road"), TEXT("i-road"), TEXT("Eight ghats and the town of Sawantwadi, up or down.")); R.Value = FRVTrack::Get().Info().Name; R.bPlain = true; }
 		{ FRVMenuRow& R = Add(ERVRow::Board, TEXT("Ghat Legends"), TEXT("i-rival"), TEXT("Twelve rivals, each on their home road. Beat one to take their place and a special part.")); R.Value = Place() == 1 ? FString(TEXT("You lead")) : FString::Printf(TEXT("Place %d"), Place()); R.bPlain = true; }
 		Add(ERVRow::Friends, TEXT("Race friends"), TEXT("i-friends"), TEXT("Two to six players, over the internet or on the same Wi-Fi."));
@@ -559,18 +559,7 @@ void ARVCar::HandleKeys(APlayerController* PC)
 		return;
 	}
 	ApplyScreen();
-	const bool WasPhone=Screen==ERVScreen::Phone;
 	MouseKeys(PC);
-	if(WasPhone){if(Screen==ERVScreen::Phone) PhoneKeys(PC); return;}
-	if(Roaming() && Screen==ERVScreen::Driving)
-	{
-		if(Hit(EKeys::P) || Hit(EKeys::Gamepad_DPad_Down) || Hit(EKeys::E))
-		{
-			App=Hit(EKeys::E)?3:0; Choice=0; Screen=ERVScreen::Phone;
-			NoticeUntil=0;
-			return;
-		}
-	}
 	if(bReplay) return;
 	if (Roaming() && Hit(EKeys::G) && (Screen==ERVScreen::Driving || Screen==ERVScreen::Roam)) { if(Screen==ERVScreen::Driving) OpenRoam(); else Back(); return; }
 	if(Screen==ERVScreen::Roam && Roaming())
@@ -747,7 +736,6 @@ void ARVCar::MouseKeys(APlayerController* PC)
 	if (At.Kind < ERVHit::Tab) { if (bTyping && Screen == ERVScreen::Lobby) { Profile.Name = Typed.TrimStartAndEnd(); Profile.Save(); bTyping = false; } bTyping = bTyping && At.Index == RowNow(); PickRow(At.Index); }
 	switch (At.Kind)
 	{
-	case ERVHit::App: if(Screen==ERVScreen::Phone) Tap(At.Index); break;
 	case ERVHit::Pin: Navigate(RVCity::Snap(MapMid - (Now-MapCentre)/MapScale),TEXT("Map pin")); break;
 	case ERVHit::ClearGPS: GPS={}; Screen=ERVScreen::Driving; break;
 	case ERVHit::Travel: Travel(MenuIndex); break;

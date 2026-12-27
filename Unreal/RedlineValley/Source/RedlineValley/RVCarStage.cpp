@@ -32,7 +32,6 @@ void ARVCar::Navigate(double S, const FString& Label)
 
 void ARVCar::Travel(int32 Dest)
 {
-	if(Dispatch.Job>=0){ Message(TEXT("Cancel the job on your phone before fast travel")); return; }
 	if (FRVTrack::Get().Town > 0 && !FRVTrack::Get().bDown) Through(FRVTrack::Places()[Dest].Name, [this, Dest] { StartRoam(Dest); });
 	else OpenRoad(FRVTrack::TownGhat(), false, [this, Dest] { StartRoam(Dest); });
 }

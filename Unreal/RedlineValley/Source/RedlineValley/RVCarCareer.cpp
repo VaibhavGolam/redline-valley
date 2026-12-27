@@ -95,8 +95,7 @@ void ARVCar::BookDrive()
 {
 	if (!bBooksOpen) return;
 	bBooksOpen = false;
-	const double Km = (Roaming()?CityMetres:FMath::Clamp(P.Main - BookFrom, 0.0, 60000.0)) / 1000;
-	CityMetres=0;
+	const double Km = FMath::Clamp(P.Main - BookFrom, 0.0, 60000.0) / 1000;
 	Profile.Career.Km += Km;
 	FRVWear& W = Profile.Career.Wear.FindOrAdd(Spec().Id);
 	W.Km += Km;

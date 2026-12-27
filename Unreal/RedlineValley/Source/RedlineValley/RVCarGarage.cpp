@@ -216,7 +216,6 @@ void ARVCar::CloseGarage(bool bFit)
 	else if (!(Worn == Profile.BuildOf(Spec().Id))) DressCar(Profile.BuildOf(Spec().Id));
 	if (Studio) Studio->Open(false);
 	if (World.IsValid()) World->SetIndoors(false);
-	if(ReturnShop>=0){const int32 Stop=ReturnShop; ReturnShop=-1; StartRoam(Stop); return;}
 	ToTitle();
 	const TArray<FRVMenuRow> Rows = MenuRows();
 	for (int32 i = 0; i < Rows.Num(); ++i) if (Rows[i].Id == ERVRow::Garage) MenuIndex = i;
@@ -428,7 +427,6 @@ void ARVCar::CloseWardrobe(bool bKeep)
 	Profile.Save();
 	if (Studio) Studio->Open(false);
 	if (World.IsValid()) World->SetIndoors(false);
-	if(ReturnShop>=0){const int32 Stop=ReturnShop; ReturnShop=-1; StartRoam(Stop); return;}
 	ToTitle();
 	const TArray<FRVMenuRow> Rows = MenuRows();
 	for (int32 i = 0; i < Rows.Num(); ++i) if (Rows[i].Id == ERVRow::Driver) MenuIndex = i;

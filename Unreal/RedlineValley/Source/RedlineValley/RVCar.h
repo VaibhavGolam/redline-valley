@@ -28,7 +28,7 @@ class ARVTraffic;
 class UFont;
 
 UENUM()
-enum class ERVScreen : uint8 { Title, Driving, Paused, Finished, Garage, Settings, Wardrobe, Lobby, Roads, Legends, Career, Roam, Phone };
+enum class ERVScreen : uint8 { Title, Driving, Paused, Finished, Garage, Settings, Wardrobe, Lobby, Roads, Legends, Career, Roam };
 
 enum class ERVRow : uint8 { Start, Friends, Car, Garage, Driver, Settings, Quit, Resume, Restart, Menu, Option, Defaults, Back, Part, Look, Shuffle, Keep, Host, Join, Code, Ready, Leave, Nearby, Paste, Name, Road, Ghat, Board, Legend, Replay, Roam, Place,
 	Mode, Career, Daily, Contract, Condition, Info, NewCar, UsedCar, Repair, Service, FixAll, Grow, Sell, Special, Paintwork };
@@ -45,7 +45,7 @@ struct FRVMenuRow
 	FLinearColor Swatch = FLinearColor::White;
 };
 // What the mouse can press, recorded by the HUD as it draws.
-enum class ERVHit : uint8 { Row, Less, More, Slide, Tab, Accept, Cancel, Factory, Whole, Credit, Pin, ClearGPS, Travel, App };
+enum class ERVHit : uint8 { Row, Less, More, Slide, Tab, Accept, Cancel, Factory, Whole, Credit, Pin, ClearGPS, Travel };
 // The people behind the game, and where to find them.
 struct FRVCredit { const TCHAR* Role; const TCHAR* Name; const TCHAR* Link; };
 extern const FRVCredit RVCredits[3];
@@ -101,28 +101,6 @@ public:
 	bool Roaming() const { return Roam >= 0; }
 	void OpenRoam();
 	FRVNavigator GPS;
-	struct FDispatch
-	{
-		int32 Job=-1, Target=-1, InitialScore=0;
-		bool Loaded=false;
-		double Wait=0, Time=0, Damage=0, Limit=0, Metres=0;
-	};
-	FDispatch Dispatch;
-	int32 App=0, Choice=0, ReturnShop=-1;
-	double CityMetres=0;
-	bool PhotoPending=false;
-	TArray<FString> PhoneItems() const;
-	FString PhoneTitle() const;
-	FString PhoneInfo() const;
-	FString TaskText() const;
-	int32 ServiceHere() const;
-	bool AtStop(int32 Place,double Radius=23) const;
-	void Tap(int32 Index);
-	void PhoneKeys(APlayerController* PC);
-	void CityTick(double Dt);
-	void BeginJob(int32 Id);
-	void CompleteJob();
-	void CityChecks(const FString& File);
 	TArray<uint8> CityPCM;
 	int32 SpeechAt=0, SpeechEnd=0, Chatter=0;
 	float SpeechGain=0;

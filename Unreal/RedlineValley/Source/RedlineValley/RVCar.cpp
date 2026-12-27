@@ -661,8 +661,6 @@ bool ARVCar::RunTour(float DeltaSeconds)
 		if (W[2].StartsWith(TEXT("career"))) { FString A, B; if (!W[2].Mid(6).Split(TEXT(":"), &A, &B)) A = W[2].Mid(6); ToTitle(); OpenCareer(FCString::Atoi(*A)); MenuIndex = FCString::Atoi(*B); }
 		if (W[2] == TEXT("payslip")) { P.Time = 702.4; P.Damage = .22; P.Dents[1] = .6; P.S = FRVTrack::Get().Length(); Earn(2750, TEXT("Clean kilometres")); Earn(3120, TEXT("Drifts")); Gain(170); Finish(); }
 		// "roam3" begins a free drive at the fourth place, "places3" shows the list, "placed3" the list from a pause.
-		if (W[2].StartsWith(TEXT("phone"))) { StartRoam(0); Screen=ERVScreen::Phone; App=FCString::Atoi(*W[2].Mid(5)); Choice=0; NoticeUntil=0; }
-		if (W[2].StartsWith(TEXT("dispatch"))) { StartRoam(0); BeginJob(0); }
 		if (W[2].StartsWith(TEXT("roam"))) StartRoam(FCString::Atoi(*W[2].Mid(4)));
 		if (W[2].StartsWith(TEXT("gps"))) { StartRoam(0); const int32 Dest=FMath::Clamp(FCString::Atoi(*W[2].Mid(3)),0,11); Navigate(RVCity::Stop(Dest),FRVTrack::Places()[Dest].Name); }
 		if (W[2].StartsWith(TEXT("places"))) { ToTitle(); OpenRoam(); MenuIndex = FCString::Atoi(*W[2].Mid(6)); }
@@ -791,7 +789,6 @@ void ARVCar::Message(const FString& Text)
 
 void ARVCar::StartDrive()
 {
-	Dispatch={};
 	GPS={};
 	SpeechAt=SpeechEnd=0; StreetWait=1; BellTime=8;
 	if(FRVTrack::Get().Town>0 && CityPCM.IsEmpty()) FFileHelper::LoadFileToArray(CityPCM,*(FPaths::ProjectContentDir()/TEXT("Data/city.pcm")));
@@ -831,7 +828,6 @@ void ARVCar::ToTitle()
 {
 	BookDrive();
 	LeaveLegend();
-	Dispatch={}; CityMetres=0;
 	GoAt = 0; Roam = -1;
 	HideOthers();
 	if (bDeal || (FRVProfile::bShop && Spec().Id != Profile.Current && Tour.Num() == 0)) { bDeal = false; LoadCar(FRVFleet::Get().Find(Profile.Current)); }
@@ -956,7 +952,6 @@ void ARVCar::Tick(float DeltaSeconds)
 			}
 			else if (Road.Drag > .6 && P.V > 3) Shake = FMath::Max(Shake, .1);
 		}
-		if(Roaming() && FRVProfile::bShop && Profile.CityFuel<=0 && FMath::Abs(P.V)>4) K.Throttle=0;
 		Acc += Dt;
 		while (Acc >= 1.0 / 120)
 		{
@@ -1000,7 +995,6 @@ void ARVCar::Tick(float DeltaSeconds)
 	UpdateEffects(Dt);
 	if (Roaming() && Screen==ERVScreen::Driving)
 	{
-		if(!Covered()) CityTick(Dt);
 		GPS.Update(P,Dt);
 		if(GPS.Active() && GPS.Turn==TEXT("Arrived")) { Message(TEXT("Arrived at ")+GPS.Name); GPS.Goal=-1; }
 	}
