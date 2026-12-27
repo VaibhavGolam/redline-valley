@@ -185,10 +185,10 @@ void ARVEffects::Draw(ARVWorld* World, const FVector& Eye, float Dt)
 		FireMat = UMaterialInstanceDynamic::Create(RVMaterials::Get(TEXT("M_RV_Flame")), this);
 	}
 	Clock += Dt;
-	TArray<FVector> V, N;
-	TArray<FVector2D> UV, Two, None;
-	TArray<FColor> C;
-	TArray<int32> T;
+	auto& V=Vertices; auto& N=Normals;
+	auto& UV=TexCoords; auto& Two=ExtraCoords;
+	auto& C=Colours; auto& T=Indices;
+	const TArray<FVector2D> None;
 	auto Quad = [&](const FVector& Mid, const FVector& X, const FVector& Y, const FVector2D& Extra, const FColor& Tint)
 	{
 		const int32 F = V.Num();
@@ -201,7 +201,15 @@ void ARVEffects::Draw(ARVWorld* World, const FVector& Eye, float Dt)
 	{
 		M->SetVisibility(V.Num() > 0);
 		if (V.Num() == 0) return;
-		M->CreateMeshSection(0, V, T, N, UV, Two, None, None, C, TArray<FProcMeshTangent>(), false);
+		// Reuse the index buffer and scene proxy. Pad unused quads with
+		// degenerate triangles so changes in spray count need no rebuild.
+		const auto* Existing=M->GetProcMeshSection(0);
+		const int32 Old=Existing ? Existing->ProcVertexBuffer.Num() : 0;
+		const int32 Size=FMath::Max(Old,((V.Num()+63)/64)*64);
+		while(V.Num()<Size) Quad(V[0],FVector::ZeroVector,FVector::ZeroVector,FVector2D::ZeroVector,FColor::Transparent);
+		if (Old==Size)
+			M->UpdateMeshSection(0,V,N,UV,Two,None,None,C,TArray<FProcMeshTangent>());
+		else M->CreateMeshSection(0, V, T, N, UV, Two, None, None, C, TArray<FProcMeshTangent>(), false);
 		if (M->GetMaterial(0) != Mat) M->SetMaterial(0, Mat);
 		V.Reset(); N.Reset(); UV.Reset(); Two.Reset(); C.Reset(); T.Reset();
 	};

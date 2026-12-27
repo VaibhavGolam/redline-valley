@@ -14,10 +14,27 @@
 // The list of places, from the title or from a pause.
 void ARVCar::OpenRoam()
 {
-	RoamFrom = Screen == ERVScreen::Paused ? ERVScreen::Paused : ERVScreen::Title;
+	bGPSMap = Roaming() && Screen == ERVScreen::Driving;
+	RoamFrom = bGPSMap || Screen == ERVScreen::Paused ? ERVScreen::Paused : ERVScreen::Title;
 	Screen = ERVScreen::Roam;
 	NoticeUntil = 0;
 	MenuIndex = Roam >= 0 ? Roam : RoamRow;
+}
+
+void ARVCar::Navigate(double S, const FString& Label)
+{
+	if(!Roaming() || S < 0) return;
+	GPS.Set(S,Label);
+	GPS.Update(P,0);
+	Screen=ERVScreen::Driving;
+	MenuIndex=0;
+}
+
+void ARVCar::Travel(int32 Dest)
+{
+	if(Dispatch.Job>=0){ Message(TEXT("Cancel the job on your phone before fast travel")); return; }
+	if (FRVTrack::Get().Town > 0 && !FRVTrack::Get().bDown) Through(FRVTrack::Places()[Dest].Name, [this, Dest] { StartRoam(Dest); });
+	else OpenRoad(FRVTrack::TownGhat(), false, [this, Dest] { StartRoam(Dest); });
 }
 
 void ARVCar::StartRoam(int32 Place)
@@ -175,12 +192,21 @@ void ARVCar::UpdateMirrors(float Dt)
 	const double Hz[]={FMath::Clamp(.23/FMath::Max(.001,MirrorCost),9.,24.),12.,24.,40.};
 	const double Rate=Hz[Option(RVOpt::MirrorRate)];
 	const double Time=Now();
+	// Start the door mirror halfway between centre captures. Keep the
+	// phase when a frame is late instead of catching up in bursts.
+	if(MirrorDue[0]==0 && MirrorDue[1]==0)
+	{
+		MirrorDue[0]=Time;
+		MirrorDue[1]=Time+.5/Rate;
+	}
 	const int32 Index=MirrorDue[0]<=MirrorDue[1]?0:1;
 	if(Time>=MirrorDue[Index])
 	{
-		Mirrors[Index]->CaptureScene();
+		Mirrors[Index]->CaptureSceneDeferred();
 		const double Period=(Index?2.:1.)/Rate;
-		MirrorDue[Index]=FMath::Max(Time+Period*.55,MirrorDue[Index]+Period);
+		MirrorDue[Index]+=Period;
+		if(MirrorDue[Index]<Time+Period*.5) MirrorDue[Index]=Time+Period;
+		MirrorDue[1-Index]=FMath::Max(MirrorDue[1-Index],Time+.32/Rate);
 	}
 }
 

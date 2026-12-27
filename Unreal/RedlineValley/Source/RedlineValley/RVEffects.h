@@ -48,6 +48,11 @@ private:
 	enum : int32 { MaxPuffs = 240, MaxMarks = 900 };
 	FCarFx Cars[6];
 	TArray<FPuff> Puffs;
+	// Reused by all three quad streams. No transient allocations after warm-up.
+	TArray<FVector> Vertices, Normals;
+	TArray<FVector2D> TexCoords, ExtraCoords;
+	TArray<FColor> Colours;
+	TArray<int32> Indices;
 	TArray<FFlame> Flames;
 	TArray<FMark> Marks;
 	int32 MarkAt = 0;

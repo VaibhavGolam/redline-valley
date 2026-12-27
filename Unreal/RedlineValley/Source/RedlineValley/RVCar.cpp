@@ -422,6 +422,11 @@ void ARVCar::ReadTestFlags()
 	if (FParse::Value(Cmd, TEXT("rvroads="), File))
 	{
 		RVDrive::TraceRoads(File);
+		if(FParse::Param(Cmd,TEXT("checkcity")))
+		{
+			FRVTrack::Open(FRVTrack::TownGhat(),false);
+			FFileHelper::SaveStringToFile(RVCity::Check(),*(File+TEXT(".gps")));
+		}
 		UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false);
 		return;
 	}
@@ -475,7 +480,7 @@ void ARVCar::ReadTestFlags()
 	if (FParse::Value(Cmd, TEXT("tour="), File)) { FFileHelper::LoadFileToStringArray(Tour, *File); TourFolder = FPaths::GetPath(File); }
 	FParse::Value(Cmd, TEXT("rvmenus="), MenuTest);
 	if (FParse::Value(Cmd, TEXT("shot="), ShotFile)) { Number = 12; FParse::Value(Cmd, TEXT("after="), Number); ShotAt = Number; }
-	if (FParse::Value(Cmd, TEXT("bench="), BenchFile)) { BenchFrom = 15; Number = 30; FParse::Value(Cmd, TEXT("for="), Number); BenchFor = Number; }
+	if (FParse::Value(Cmd, TEXT("bench="), BenchFile)) { Frames.Reserve(10000); BenchFrom = 15; Number = 30; FParse::Value(Cmd, TEXT("for="), Number); BenchFor = Number; }
 }
 
 // Mouse movements as a hand makes them, a frame at a time, and the gear each should end in.
@@ -656,7 +661,10 @@ bool ARVCar::RunTour(float DeltaSeconds)
 		if (W[2].StartsWith(TEXT("career"))) { FString A, B; if (!W[2].Mid(6).Split(TEXT(":"), &A, &B)) A = W[2].Mid(6); ToTitle(); OpenCareer(FCString::Atoi(*A)); MenuIndex = FCString::Atoi(*B); }
 		if (W[2] == TEXT("payslip")) { P.Time = 702.4; P.Damage = .22; P.Dents[1] = .6; P.S = FRVTrack::Get().Length(); Earn(2750, TEXT("Clean kilometres")); Earn(3120, TEXT("Drifts")); Gain(170); Finish(); }
 		// "roam3" begins a free drive at the fourth place, "places3" shows the list, "placed3" the list from a pause.
+		if (W[2].StartsWith(TEXT("phone"))) { StartRoam(0); Screen=ERVScreen::Phone; App=FCString::Atoi(*W[2].Mid(5)); Choice=0; NoticeUntil=0; }
+		if (W[2].StartsWith(TEXT("dispatch"))) { StartRoam(0); BeginJob(0); }
 		if (W[2].StartsWith(TEXT("roam"))) StartRoam(FCString::Atoi(*W[2].Mid(4)));
+		if (W[2].StartsWith(TEXT("gps"))) { StartRoam(0); const int32 Dest=FMath::Clamp(FCString::Atoi(*W[2].Mid(3)),0,11); Navigate(RVCity::Stop(Dest),FRVTrack::Places()[Dest].Name); }
 		if (W[2].StartsWith(TEXT("places"))) { ToTitle(); OpenRoam(); MenuIndex = FCString::Atoi(*W[2].Mid(6)); }
 		if (W[2].StartsWith(TEXT("placed"))) { StartRoam(0); Screen = ERVScreen::Paused; OpenRoam(); MenuIndex = FCString::Atoi(*W[2].Mid(6)); }
 		if (W[2].StartsWith(TEXT("rested"))) { StartRoam(FCString::Atoi(*W[2].Mid(6))); Screen = ERVScreen::Paused; MenuIndex = 0; }
@@ -760,11 +768,15 @@ void ARVCar::RunTests(float DeltaSeconds)
 			double Sum = 0;
 			for (float F : Frames) Sum += F;
 			Frames.Sort();
+			int32 Over60=0, Over30=0;
+			for(float D:Frames){Over60+=D>1.f/60; Over30+=D>1.f/30;}
 			const int32 Slow = FMath::Max(1, Frames.Num() / 100);
 			double Worst = 0;
 			for (int32 i = 0; i < Slow; ++i) Worst += Frames[Frames.Num() - 1 - i];
-			FFileHelper::SaveStringToFile(FString::Printf(TEXT("average %.1f fps, slowest 1%% %.1f fps, worst frame %.1f ms, %d frames, at %.0f m, %.0f km/h, damage %.2f"),
-				Frames.Num() / Sum, Slow / Worst, Frames.Last() * 1000, Frames.Num(), P.S, P.V * 3.6, P.Damage), *BenchFile);
+			FFileHelper::SaveStringToFile(FString::Printf(TEXT("average %.1f fps, slowest 1%% %.1f fps, worst frame %.1f ms, %d frames, at %.0f m, %.0f km/h, damage %.2f, >16.67ms %d, >33.33ms %d, audio playing %d, 10ms blocks %d, empty queue observations %d"),
+				Frames.Num() / Sum, Slow / Worst, Frames.Last() * 1000, Frames.Num(), P.S, P.V * 3.6, P.Damage,
+				Over60, Over30,
+				int32(Audio->IsPlaying()), BenchBlocks,BenchEmpty), *BenchFile);
 			BenchFile.Empty();
 			Quit();
 		}
@@ -779,6 +791,10 @@ void ARVCar::Message(const FString& Text)
 
 void ARVCar::StartDrive()
 {
+	Dispatch={};
+	GPS={};
+	SpeechAt=SpeechEnd=0; StreetWait=1; BellTime=8;
+	if(FRVTrack::Get().Town>0 && CityPCM.IsEmpty()) FFileHelper::LoadFileToArray(CityPCM,*(FPaths::ProjectContentDir()/TEXT("Data/city.pcm")));
 	const bool bManual = bWantManual;
 	BookDrive();
 	FRVTrack::OpenStreets(Foe < 0 && !Link.IsUp()); // races keep to the main road
@@ -815,6 +831,7 @@ void ARVCar::ToTitle()
 {
 	BookDrive();
 	LeaveLegend();
+	Dispatch={}; CityMetres=0;
 	GoAt = 0; Roam = -1;
 	HideOthers();
 	if (bDeal || (FRVProfile::bShop && Spec().Id != Profile.Current && Tour.Num() == 0)) { bDeal = false; LoadCar(FRVFleet::Get().Find(Profile.Current)); }
@@ -939,6 +956,7 @@ void ARVCar::Tick(float DeltaSeconds)
 			}
 			else if (Road.Drag > .6 && P.V > 3) Shake = FMath::Max(Shake, .1);
 		}
+		if(Roaming() && FRVProfile::bShop && Profile.CityFuel<=0 && FMath::Abs(P.V)>4) K.Throttle=0;
 		Acc += Dt;
 		while (Acc >= 1.0 / 120)
 		{
@@ -980,6 +998,12 @@ void ARVCar::Tick(float DeltaSeconds)
 	UpdateCamera(Dt);
 	UpdateRain(Dt);
 	UpdateEffects(Dt);
+	if (Roaming() && Screen==ERVScreen::Driving)
+	{
+		if(!Covered()) CityTick(Dt);
+		GPS.Update(P,Dt);
+		if(GPS.Active() && GPS.Turn==TEXT("Arrived")) { Message(TEXT("Arrived at ")+GPS.Name); GPS.Goal=-1; }
+	}
 	UpdateAudio(Dt);
 }
 
@@ -1341,6 +1365,41 @@ void ARVCar::UpdateRadio(float Dt)
 	RadioAudio->SetVolumeMultiplier(FMath::Max(.0001f, float(RadioLevel) * Option(RVOpt::RadioVolume) / 100.f * Option(RVOpt::Master) / 90.f * .8f));
 }
 
+void ARVCar::TownAudio(float Dt,bool bLive)
+{
+	if(!bLive || CityPCM.Num()==0) return;
+	const auto& T=FRVTrack::Get();
+	int32 Clip=-1;
+	if(Roaming() && GPS.Cue>0)
+	{
+		const int32 Voice=Option(RVOpt::Navigation);
+		if(Voice) { Clip=GPS.Cue-1+(Voice==2 ? 4 : 0); SpeechGain=.92f; }
+		GPS.Cue=-1;
+	}
+	if(T.InTown(P.S) && (StreetWait-=Dt)<=0 && SpeechAt>=SpeechEnd && Clip<0)
+	{
+		auto Nearby=[&](int32 Index)
+		{
+			const FRVPlace& Q=T.Places()[Index];
+			return FVector2D::Distance({P.X,P.Z},{Q.X,Q.Z});
+		};
+		const double Depot=Nearby(2), Market=Nearby(4), Temple=Nearby(5);
+		const float Level=Option(RVOpt::CityVolume)*.01f*(bInside ? .55f : 1.f);
+		StreetWait=.4;
+		if(Depot<95) { Clip=8; SpeechGain=Level*.6f*(1-Depot/115); StreetWait=32; }
+		else if(Market<80 && World.IsValid() && !World->IsDark())
+		{ Clip=9+(Chatter++%3); SpeechGain=Level*.53f*(1-Market/92); StreetWait=6.5; }
+		else if(Temple<85 && Level>0) { BellTime=0; SpeechGain=Level*.085f*(1-Temple/100); StreetWait=8; }
+	}
+	if(Clip>=0)
+	{
+		static const int32 CueMs[][2]={{1240,2650},{4240,5650},{7340,8620},{10040,11390},{13060,14470},{16050,17620},{19400,20510},{21640,23450},{24450,26740},{27800,29530},{30460,31790},{33100,35800}};
+		SpeechAt=CueMs[Clip][0]*48;
+		SpeechEnd=FMath::Min(CityPCM.Num()/2,CueMs[Clip][1]*48);
+		BellTime=8;
+	}
+}
+
 void ARVCar::UpdateAudio(float Dt)
 {
 	UpdateRadio(Dt);
@@ -1370,11 +1429,19 @@ void ARVCar::UpdateAudio(float Dt)
 	Synth.Mix.bRoof = bInside && bDriving;
 	Synth.Mix.Falls = bDriving ? FallsNear : 0;
 	if (float Clap = 0; World.IsValid() && World->TakeThunder(Clap) && (bDriving || OnTitle())) Synth.Thunder(Clap);
-	Audio->SetVolumeMultiplier(FMath::Max(.0001f, Option(RVOpt::Master) / 90.f));
+	const float Gain=FMath::Max(.0001f, Option(RVOpt::Master) / 90.f);
+	if(Gain!=LastEngineVolume) { Audio->SetVolumeMultiplier(Gain); LastEngineVolume=Gain; }
+	// Don't build a mix or sort rivals when the mixer still has a full buffer.
+	const int32 Target = int32(SampleRate * .09f) * 2;
+	TownAudio(Dt,bDriving);
+	const int32 ReadyBytes=Wave->GetAvailableAudioByteCount();
+	if(ReadyBytes>=Target) return;
+	const bool Measuring=!BenchFile.IsEmpty() && RunTime>BenchFrom;
+	if(Measuring && ReadyBytes==0) ++BenchEmpty;
 	// The other engines, fainter with distance.
 	// The three nearest are plenty for the ear.
 	struct FHeard { int32 I; double Apart; };
-	TArray<FHeard> Near;
+	TArray<FHeard,TInlineAllocator<5>> Near;
 	if (Racing() && (bDriving || Screen == ERVScreen::Finished))
 		for (int32 i = 0; i < Field.Num() && i < 5; ++i)
 			if (Field[i].Car && !Field[i].Car->IsAway()) Near.Add({i, FVector::Dist(Field[i].Car->GetActorLocation(), GetActorLocation()) / 100});
@@ -1382,7 +1449,6 @@ void ARVCar::UpdateAudio(float Dt)
 	if (Near.Num() > 3) Near.SetNum(3);
 	for (const FHeard& H : Near) { FRVSynth& F = FieldSynth[H.I]; F.Mix = Synth.Mix; F.Mix.Rain = F.Mix.Falls = 0; F.Mix.bRoof = false; }
 	// Keep ~90 ms queued; generate in 10 ms blocks on the game thread.
-	const int32 Target = int32(SampleRate * .09f) * 2;
 	int16 Block[480];
 	float Sound[480];
 	for (int32 Guard = 0; Guard < 30 && Wave->GetAvailableAudioByteCount() < Target; ++Guard)
@@ -1399,8 +1465,22 @@ void ARVCar::UpdateAudio(float Dt)
 			FieldSynth[H.I].Generate(Theirs, 480, SampleRate, Loud, false, Slide);
 			for (int32 i = 0; i < 480; ++i) Sound[i] += Theirs[i];
 		}
+		if(bDriving && SpeechAt<SpeechEnd)
+		{
+			const int16* Voice=reinterpret_cast<const int16*>(CityPCM.GetData());
+			for(int32 i=0;i<480 && SpeechAt<SpeechEnd;++i) Sound[i]=Sound[i]*(1-.28f*SpeechGain)+Voice[SpeechAt++]*SpeechGain/32768.f;
+		}
+		if(bDriving && BellTime<3.8)
+		{
+			for(int32 i=0;i<480;++i,BellTime+=1./48000)
+			{
+				const double A=BellTime*UE_TWO_PI;
+				Sound[i]+=SpeechGain*FMath::Exp(-1.65*BellTime)*(FMath::Sin(A*735)+.48*FMath::Sin(A*1119)+.31*FMath::Sin(A*1930));
+			}
+		}
 		for (int32 i = 0; i < 480; ++i) Block[i] = int16(FMath::Clamp(Sound[i], -1.f, 1.f) * 32000);
 		Wave->QueueAudio(reinterpret_cast<const uint8*>(Block), sizeof(Block));
+		if(Measuring) ++BenchBlocks;
 	}
 }
 

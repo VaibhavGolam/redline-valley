@@ -213,6 +213,53 @@ void ARVWorld::BuildTown()
 				}
 			}
 
+			// Small road details live in the existing 120 m batches. Follow the
+			// crown and grade rather than projecting a flat decal across a hill.
+			if(FVector2D::Distance(MidC,{-180,805})<1150)
+			{
+				auto Mark=[&](double S,double U,double L,double Width,uint32 Tint,double Raise)
+				{
+					const int32 Begin=Props.V.Num();
+					for(double D:{-1.,1.}) for(double Side:{-1.,1.})
+					{
+						const double A=T.Angle(S+D*L*.5), Off=U+Side*Width*.5;
+						const auto C=T.At(S+D*L*.5)+FVector2D(FMath::Cos(A),-FMath::Sin(A))*Off;
+						const double H=T.Surface(C.X,C.Y,T.Height(S+D*L*.5))+.035*(1-FMath::Abs(Off)/Half)-k*.0015;
+						Props.Add(Put(C,H+Raise),FVector::UpVector,Hex(Tint));
+					}
+					Props.Quad(Begin,Begin+1,Begin+3,Begin+2,FVector::UpVector);
+				};
+				for(int32 J=5;J<N-4;J+=16)
+				{
+					const auto& Q=Rows[J];
+					if(Q.bOver || Paved(k,Q.C.X,Q.C.Y,4)) continue;
+					const double Side=(J/16+c)%2 ? 1 : -1;
+					if((J/16+c+k)%3==0)
+					{
+						const double U=Side*Half*.52;
+						Mark(Q.S,U,1.65,.95,0x414342,.014);
+						Mark(Q.S+.1,U+.21,1.12,.73,0x464645,.017);
+						const auto X=Spot(Q,U);
+						const FVector Centre=Put(X,T.Surface(X.X,X.Y,Q.Y)+.043-k*.0015);
+						Props.Prism(Centre-FVector(0,0,4),34,4,14,Hex(0x242524));
+						Props.Prism(Centre,29,1,14,Hex(0x50514b));
+					}
+					const double Edge=Side*(Half-.28);
+					Mark(Q.S,Edge,.91,.38,0x252628,.017);
+					for(int32 I=-3;I<=3;++I) Mark(Q.S+I*.11,Edge,.035,.35,0x797b75,.022);
+				}
+				if(!k)
+				{
+					for(double Z:{570.,999.,1285.,1752.,2110.})
+					{
+						const double S=T.Out(Z);
+						if(S<S0 || S>=S1) continue;
+						for(int32 I=-5;I<=5;++I) Mark(S,I*.8,2.65,.41,0xdcd5be,.022);
+						for(int32 Side:{-1,1}) Mark(S-Side*3.2,Side*Half*.5,.24,Half-.55,0xe7e1cf,.02);
+					}
+				}
+			}
+
 			// A closed end: striped boards across the road.
 			for (int32 End = 0; End < 2; ++End)
 			{

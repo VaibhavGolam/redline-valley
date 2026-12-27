@@ -1,4 +1,4 @@
-REDLINE VALLEY 0.13.1 - Sawantwadi
+REDLINE VALLEY 0.14.1 - Sawantwadi Living City
 
 TO START
 1. Unzip the whole folder first. Do not run the game from inside the zip.
@@ -8,9 +8,24 @@ TO START
 3. You need Windows 10 or 11, 64-bit, and a graphics card with DirectX 12 (made for a laptop RTX 3050 or better).
    If it is slow: Settings > Video > Graphics > Medium or Low.
 
-NEW IN 0.13.1: FREE ROAM
+SAWANTWADI LIVING CITY   /   0.14.1
+Try Free roam > Moti Talav. Press G and pick ST bus stand or click a road on the map.
+Follow the cyan route. It updates when you miss a turn. The time shown is an estimate.
+The map pauses your solo drive. Press G again to close it. Esc > GPS & fast travel also opens it.
+  Enter or gamepad A       Navigate to the highlighted landmark
+  F or gamepad Y           Fast travel
+  Delete or gamepad X      Clear the current route
+Settings > Audio > GPS voice offers English, Marathi and Off. City ambience has a separate volume.
+All prompts are offline. The navigation is for this game world only.
+
+Visit the market in the morning and look for food carts in the evening. Watch buses and rickshaws
+at their stops, students around the college and umbrellas in the rain. T changes the time of day.
+Settings > Game > Traffic controls through traffic and local services together. The schedules,
+service routes and ambient conversations are fictional. Races keep their closed course.
+
+FREE ROAM
 Main menu > Free roam. Choose one of twelve places on the town map and drive from there: no clock, no finish,
-every street open. The gold dots on the small map are the places. Esc > Go to a place takes you to another one.
+every street open. The gold dots on the small map are the places. Press G to navigate or travel to another one.
 
 NEW IN 0.13: THE TOWN OF SAWANTWADI
 Main menu > Roads > Sawantwadi to Amboli. 30 km: through the town, past the lake, then the whole ghat.
@@ -19,7 +34,7 @@ streets are open: turn off anywhere and drive around. The small map shows them.
 To find: the palace and Lester Gate by the lake, the ST bus stand, the wooden toy shops of Chitar Ali,
 the market, a temple, the college, the old jail, a petrol pump and the garden.
 The landmarks stand at their mapped places, but their shapes are our own drawing. Shop names are invented.
-In races against Legends and friends the side streets are closed. Friends need version 0.13 too.
+In races against Legends and friends the side streets are closed. Use matching builds for friend races.
 Map data (C) OpenStreetMap contributors, openstreetmap.org/copyright
 
 NEW IN 0.12: TEN NEW CARS AND YOUR OWN SET-UP

@@ -11,7 +11,7 @@ namespace RVOpt
 		Master, Engine, Tyres, RainSound, Effects, Radio, RadioVolume, Unfocused,                                   // audio
 		View, ChaseFov, CockpitFov, SeatHeight, SeatReach, Look, Shake, Mirrors,                // camera
 		Gearbox, Time, Weather, Traffic, Hazards, Units, Hints, HudSize,                                          // game
-		MirrorDetail, MirrorRate, Compound, Abs, Traction, Stability, PracticeKm, Ghost, Wheel, Pedals, Force, WheelGain,
+		MirrorDetail, MirrorRate, Compound, Abs, Traction, Stability, PracticeKm, Ghost, Wheel, Pedals, Force, WheelGain, Navigation, CityVolume,
 		Num
 	};
 	enum : int32 { ChaseNear, ChaseFar, Bonnet, Bumper, Cockpit, NumViews };

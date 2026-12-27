@@ -189,7 +189,22 @@ function shopfront(m, marks, k, x, w, z, far, r) { // one shop: opening at z, si
     else { for (let q = 0; q < 5; q++) slab(m, 'surface', x - w * .36 + q * .46, .2, z + .4, .4, .32 + (q % 2) * .3, .36, {c: [0xb08a55, 0x9c7a48, 0xc8c2b0][q % 3], r: .9}, 'flrt') }
   }
   // Striped cloth over the pavement.
-  const n = far ? 1 : 8, y1 = 2.62, y2 = 2.12, out = 1.45; for (let q = 0; q < n; q++) { const x0 = x - w / 2 + .1 + q * (w - .2) / n, x1 = x0 + (w - .2) / n, c = {c: q % 2 ? 0xe9e2cf : tone, r: .9}, p = [[x0, y1, z + .16], [x1, y1, z + .16], [x1, y2, z + out], [x0, y2, z + out]]; face(m, 'surface', p, [0, 1, .4], far ? {c: tone, r: .9} : c); face(m, 'surface', p.map(v => [v[0], v[1] - .01, v[2]]), [0, -1, -.4], c); if (!far) face(m, 'surface', [p[3], p[2], [x1, y2 - .2, z + out], [x0, y2 - .2, z + out]], [0, 0, 1], c) }
+  if (!far) {
+    // Pendant lamps, tied canopy supports and warm under-awning bulbs.
+    for (const side of [-1,1]) {
+      const u=x+side*(w*.5-.18)
+      m.add('surface',pipe([[u,1.88,z+.04],[u,2.25,z+1.04],[u,2.61,z+.13]],.018,5,4),IRON)
+    }
+    if (k%3===0) {
+      const u=x-w*.44
+      slab(m,'surface',u,3.51,z+.41,.035,.04,.82,IRON)
+      slab(m,'surface',u,3.35,z+.77,.018,.18,.018,IRON)
+      m.add('surface',lathe([[.15,0],[.055,.13],[0,.13]],10,'y',u,3.28,z+.77),{c:0x633628,r:.5})
+      m.add('glow',ball(u,3.26,z+.77,.061,.068,.061,8),{c:0xffc78d})
+    }
+    for (let j=-2;j<=2;j++) m.add('glow',ball(x+j*w*.17,2.16+.035*j*j,z+.9,.047,.064,.047,6),{c:j%2 ? 0xffad54:0xffe4b5})
+  }
+  const n = far ? 1 : [12,6,1,3,8,1,5][kindOf], y1 = 2.62, y2 = 2.14+(k%3)*.1, out = 1.12+.17*(k%4); for (let q = 0; q < n; q++) { const x0 = x - w / 2 + .1 + q * (w - .2) / n, x1 = x0 + (w - .2) / n, c = {c: q % 2 ? 0xe9e2cf : tone, r: .9}, p = [[x0, y1, z + .16], [x1, y1, z + .16], [x1, y2, z + out], [x0, y2, z + out]]; face(m, 'surface', p, [0, 1, .4], far ? {c: tone, r: .9} : c); face(m, 'surface', p.map(v => [v[0], v[1] - .01, v[2]]), [0, -1, -.4], c); if (!far) face(m, 'surface', [p[3], p[2], [x1, y2 - .2, z + out], [x0, y2 - .2, z + out]], [0, 0, 1], c) }
 }
 export function shop(marks, k, far) {
   const m = new Model(marks), r = rand(k + 71), two = k % 3 !== 2, wide = k % 4 === 1 ? 3 : 2, bay = [3.5, 3.2, 3.8][k % 3], w = wide * bay, d = 7.5, H = two ? 6.5 : 3.7, look = {c: WALLS[(k * 5 + 1) % 8]}, tone = TRIM[k % 4], tiled = k % 5 !== 4
@@ -197,6 +212,28 @@ export function shop(marks, k, far) {
   const open = [], at = i => (i - (wide - 1) / 2) * bay
   for (let i = 0; i < wide; i++) { const shut = (k * 2 + i) % 7 === 3; open.push({x: at(i), w: bay - .4, y: .3, h: 2.35, kind: shut ? 'shutter' : 'void', tone: [0x5b7f8c, 0x7d8386, 0x6b8a5a][k % 3], shut}) }
   const ups = []; if (two) for (let i = 0; i < wide * 2; i++) ups.push({x: (i - wide + .5) * bay / 2, w: .95, y: 4.35, h: 1.4, kind: 'win', tone, lit: (i + k) % 3 === 0, leaves: k % 2 === 0, shade: !tiled})
+  if(two && !far) {
+    // Window boxes, flowering vines, exposed AC grilles and brightly dyed washing.
+    for(let i=0;i<wide;i++) {
+      const x=at(i)
+      if ((i+k)%3===0) {
+        slab(m,'surface',x,3.83,.22,.92,.46,.4,{c:0xe1dbca,r:.5})
+        for(let row=0;row<6;row++) slab(m,'surface',x-.09,3.91+row*.05,.43,.58,.022,.018,IRON)
+        m.add('surface',pipe([[x+.44,4,.18],[x+.62,4,.18],[x+.62,3.6,.06]],.025,5,4),WHITE)
+      } else {
+        slab(m,'surface',x,4.03,.23,2.45,.25,.39,{c:k%2?0xad5833:0x695344,r:.8})
+        for(let j=0;j<10;j++){
+          const u=x-1.08+.24*j,y=4.3+.12*Math.sin(j*5+k)
+          m.add('surface',ball(u,y,.38,.22,.16,.21,6),{c:[0x285a29,0x458238,0x699238][j%3],r:.9})
+          m.add('surface',ball(u,y+.08,.56,.065,.078,.07,5),{c:[0xffaa37,0xe34663,0xffe8ad][k%3],r:.7})
+        }
+      }
+    }
+    if (k%2===1) {
+      slab(m,'surface',0,5.94,.39,w-.25,.02,.02,IRON)
+      for(let j=0;j<5;j++) slab(m,'surface',-w*.32+j*.54,5.94-(.5+j%3*.21),.4,.43,.5+j%3*.21,.02,{c:GOODS[(j+k)%8],r:.99})
+    }
+  }
   const sides = two ? [{x: 0, w: 1, y: 4.4, h: 1.3, kind: 'win', tone, lit: k % 2, shade: false}] : []
   shell(m, 'plaster', 0, -d / 2, w, d, .3, H, look, {f: [...open, ...ups], l: sides, r: sides, b: [{x: 0, w: 1.1, y: .3, h: 2.1, kind: 'door', tone}]}, far)
   for (let i = 0; i < wide; i++) if (!open[i].shut) shopfront(m, marks, (k * 3 + i * 5) % SHOPS, at(i), bay, 0, far, r); else m.sign('shop' + (k * 3 + i * 5) % SHOPS, at(i), 3.02, .06, bay - .25, .74)
@@ -372,6 +409,18 @@ export function lamp(far) { const m = new Model(); m.add('surface', rod(0, 3.4, 
 export function pole(far) { // concrete electricity pole; the wires are hung in the game
   const m = new Model(); slab(m, 'concrete', 0, -1, 0, .24, 9.2, .2, STONE, 'fblrt'); for (const y of [7.2, 7.8]) { slab(m, 'surface', 0, y, .13, 1.7, .08, .08, IRON); if (!far) for (const x of [-.75, 0, .75]) m.add('surface', lathe([[0, 0], [.05, 0], [.07, .05], [.04, .08], [.06, .12], [0, .15]], 8, 'y', x, y + .08, .13), {c: 0xe8e4da, r: .3}) } return m }
 export function board(marks, id, w, h, far) { const m = new Model(marks); m.sign(id, 0, 2.6, .05, w, h); slab(m, 'surface', 0, 2.6 - h / 2 - .05, 0, w + .1, h + .1, .06, STEEL); for (const s of [1, -1]) slab(m, 'surface', s * w * .36, -.8, -.06, .09, 3.4 + h / 2, .06, STEEL, 'fblr'); return m }
-export function bench(far) { const m = new Model(); slab(m, 'concrete', 0, .42, 0, 1.8, .08, .45, STONE); slab(m, 'concrete', 0, .5, -.2, 1.8, .45, .07, STONE); for (const s of [1, -1]) slab(m, 'concrete', s * .7, -.4, 0, .14, .82, .4, STONE, 'fblr'); return m }
+export function bench(far) { const m = new Model()
+  if (!far) {
+    for(const x of [-1.22]){
+      m.add('surface',lathe([[.18,0],[.26,.4],[.29,.44],[.29,.49],[0,.49]],10,'y',x,0,0),{c:0xb45a39,r:.75})
+      for(let i=0;i<9;i++) {
+        const a=i*2.4, u=x+.23*Math.cos(a),v=.23*Math.sin(a)
+        m.add('surface',ball(u,.55+.1*Math.sin(i*5),v,.125,.175,.13,6),{c:i%2?0x689236:0x387040,r:.8})
+        if(i%2) m.add('surface',ball(u,.72,v,.058,.054,.064,6),{c:0xf09c24,r:.72})
+      }
+    }
+    for(let i=0;i<4;i++) slab(m,'surface',0,.51,-.13+i*.1,1.8,.03,.088,WOOD)
+  }
+   slab(m, 'concrete', 0, .42, 0, 1.8, .08, .45, STONE); slab(m, 'concrete', 0, .5, -.2, 1.8, .45, .07, STONE); for (const s of [1, -1]) slab(m, 'concrete', s * .7, -.4, 0, .14, .82, .4, STONE, 'fblr'); return m }
 // Paving, laid piece by piece: the yard of the bus stand and the drive to the palace.
 export function paving(w, d, red) { const m = new Model(); slab(m, red ? 'laterite' : 'concrete', 0, -1.4, 0, w, 1.44, d, red ? {c: 0xe8dccf} : PAVING, 'fblrt'); return m }

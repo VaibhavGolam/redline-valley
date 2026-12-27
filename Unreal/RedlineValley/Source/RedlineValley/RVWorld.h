@@ -33,6 +33,7 @@ public:
 	void StartClock(); // the same sky and showers for both cars in a race
 	// The garage: no sun, fog or night, whatever the hour outside.
 	void SetIndoors(bool bIn);
+	int32 CityHour() const { return TimeOfDay; }
 	int32 GetTimeOfDay() const { return bPassing ? 5 : TimeOfDay; }
 	FString TimeName() const;
 	bool IsDark() const { return Night() > .5; }

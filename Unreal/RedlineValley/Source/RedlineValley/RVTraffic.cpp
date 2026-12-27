@@ -193,6 +193,7 @@ void ARVTraffic::Build(ARVWorld* InWorld)
 	BuildFleet();
 	BuildLife();
 	BuildTown();
+	if (FRVTrack::Get().Town>0) BuildServices();
 	UE_LOG(LogTemp, Display, TEXT("Redline: traffic built in %.2f s, %d kinds, %d vehicles, %d lay-bys, %d parts"), FPlatformTime::Seconds() - T0, Kinds.Num(), Fleet.Num(), InWorld->Pads.Num(), Parts.Num());
 }
 
@@ -204,16 +205,17 @@ void ARVTraffic::BuildFleet()
 	// The order in which the thirteen places on the road are filled, so few vehicles are still spread out.
 	static const int32 Filled[] = {0, 7, 3, 10, 5, 1, 8, 12, 4, 9, 2, 6, 11};
 	FRandomStream R(4711);
-	for (int32 Side = 0; Side < 2; ++Side) for (int32 i = 0; i < 13; ++i)
+	static const TCHAR* City[] = { TEXT("rickshaw"), TEXT("bus"), TEXT("scooter"), TEXT("taxi"), TEXT("hatch"), TEXT("bike"), TEXT("rickshaw"), TEXT("scooter"), TEXT("sedan"), TEXT("bus"), TEXT("rickshaw"), TEXT("bike"), TEXT("hatch"), TEXT("scooter"), TEXT("taxi"), TEXT("suv") };
+	for (int32 Side = 0; Side < (FRVTrack::Get().Town>0 ? 3 : 2); ++Side) for (int32 i = 0; i < (Side==2 ? int32(UE_ARRAY_COUNT(City)) : 13); ++i)
 	{
-		const FString Name = Side ? Down[i] : Up[i];
+		const FString Name = Side==2 ? City[i] : Side ? Down[i] : Up[i];
 		const int32 Kind = Kinds.IndexOfByPredicate([&](const FKind& K) { return K.Name == Name; });
 		if (Kind < 0) continue;
 		const FKind& K = Kinds[Kind];
 		FMover F;
 		F.Kind = Kind; F.Dir = Side ? -1 : 1; F.Order = i;
 		F.Home = F.Lane = F.Dir * (K.bSmall ? 3.2 : K.bHeavy ? 2.45 : 2.25);
-		F.Start = Span * (Filled[i] + .5) / 13 - Span / 2 + (R.FRand() - .5) * 46;
+		F.Start = Span * (Filled[i%13] + .5) / 13 - Span / 2 + (R.FRand() - .5) * 46;
 		F.Cruise = (K.bHeavy ? 8.5 : Name == TEXT("rickshaw") ? 8 : K.bSmall ? 10 : 11.5) + R.FRand() * 3.5;
 		F.V = F.Cruise;
 		F.Root = NewObject<USceneComponent>(this);
@@ -230,7 +232,7 @@ void ARVTraffic::BuildFleet()
 		Put(F.Root, K.Far, FTransform::Identity, false, NearTo, 60000, Own);
 		for (const FAxle& W : K.Wheels) F.Wheels.Add(Put(F.Root, W.At.Y < 0 || K.bSmall ? K.Left : K.Right, FTransform(W.At), true, 0, NearTo));
 		F.Root->SetVisibility(false, true);
-		Fleet.Add(F);
+		if(Side==2) {F.bOn=false; Local.Add(F);} else Fleet.Add(F);
 	}
 	for (int32 i = 0; i < 6; ++i)
 	{
@@ -448,7 +450,7 @@ void ARVTraffic::Plan(const FRVCarState& P, const FRVCarSpec& Car, double Player
 			else if (bDanger && To > 5) F.Limit = 0;
 			continue;
 		}
-		if ((Bend > .3 && F.V > 2) || RVHazards::Next(F.S, D, 90, false)) continue;
+		if (T.InTown(F.S) || (Bend > .3 && F.V > 2) || RVHazards::Next(F.S, D, 90, false)) continue;
 		const FOther* Lead = nullptr;
 		double Dist = 27;
 		for (const FOther& B : All) { const double Q = Ahead(B); if (B.Id != i && B.Dir == D && Q > 0 && Q < Dist && FMath::Abs(B.Lane - F.Lane) < K.Wide + B.W + .4) { Lead = &B; Dist = Q; } }
@@ -510,7 +512,18 @@ double ARVTraffic::Room(const FRVCarState& P, const FRVCarSpec& Car) const
 		const double A = FRVTrack::Get().Angle(O.S), U = (O.X - C.X) * FMath::Cos(A) - (O.Z - C.Y) * FMath::Sin(A);
 		if (FMath::Abs(U - Aside) < O.Wide + Car.Width + .3) Most = FMath::Min(Most, 4 + Q * .4);
 	}
-	return Most;
+	// The self-driver must also brake for local services entering its lane.
+	for(const FMover& F:Local)
+	{
+		if(!F.bOn || !F.Root->IsVisible()) continue;
+		const double X=F.X-P.X,Z=F.Z-P.Z;
+		const double Q=X*FMath::Sin(P.A)+Z*FMath::Cos(P.A);
+		if(Q<0 || Q>40 || FMath::Abs(X*FMath::Cos(P.A)-Z*FMath::Sin(P.A))>Car.Width+Kinds[F.Kind].Wide+.32) continue;
+		const double Along=FMath::Cos(F.A-P.A);
+		if(Along<-.65) continue;
+		Most=FMath::Min(Most,FMath::Max(0.,F.V*Along+(Q-Car.Length-Kinds[F.Kind].Long-5)*.58));
+	}
+	return CrossingLimit(P.X,P.Z,P.A,Car.Length,Most);
 }
 
 // Two boxes that may not pass through each other, as in the race against a friend.
@@ -548,9 +561,9 @@ void ARVTraffic::Meet(FRVCarState& P, const FRVCarSpec& Car, float Dt)
 		if (!bSide) P.V += N * FMath::Max(0.0, (VAlong - P.V) * N);
 	};
 	double Along, N; bool bSide;
-	for (FMover& F : Fleet)
+	for(auto* Group : {&Fleet,&Local}) for (FMover& F : *Group)
 	{
-		if (!F.bOn || FMath::Abs(F.S - Here) > 14 || FMath::Abs(Aside) > 14) continue;
+		if (!F.bOn || !F.Root->IsVisible() || FMath::Abs(F.X-P.X)>14 || FMath::Abs(F.Z-P.Z)>14) continue;
 		const FKind& K = Kinds[F.Kind];
 		const double Hit = Touch(F.X, F.Z, F.A, F.V, K.Wide, K.Long, Along, bSide, N);
 		if (Hit < 0) continue;
@@ -588,7 +601,7 @@ bool ARVTraffic::TakeHorn(double& Hz, float& Level)
 
 void ARVTraffic::Dots(TArray<FVector2D>& Out) const
 {
-	for (const FMover& F : Fleet) if (F.bOn && F.Root->IsVisible()) Out.Add(FVector2D(F.X, F.Z));
+	for (const auto* Group : {&Fleet,&Local}) for (const FMover& F : *Group) if (F.bOn && F.Root->IsVisible()) Out.Add(FVector2D(F.X, F.Z));
 }
 
 void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now, float Dt)
@@ -668,6 +681,7 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 					}
 				}
 			}
+			if (T.InTown(F.S)) Want=CityLimit(F,Want);
 			if (F.Stunned > 0) { F.Stunned -= Dt; Want = 0; }
 			double Edge = 4.64;
 			for (const FSolid& O : Solids) if (!O.Set && FMath::Abs(O.S - F.S) < 9) Edge = 3.9;
@@ -717,18 +731,19 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 		}
 	}
 
+	if(Local.Num()) RunServices(P,Now,Dt,bRun);
 	// Only what may be seen is moved.
 	const bool bLamps = W->NeedLamps();
 	const float Night = float(W->Night());
 	struct FNear { double D; const FMover* F; };
 	TArray<FNear> Close;
 	PassNoise = 0;
-	for (FMover& F : Fleet)
+	for(auto* Group : {&Fleet,&Local}) for (FMover& F : *Group)
 	{
-		const bool bShow = F.bOn && Now.bOutside && FMath::Abs(F.S - Here) < 620 && F.S > -60 && F.S < T.Length() + 40;
+		const bool bShow = F.bOn && Now.bOutside && (Group==&Local ? FMath::Square(F.X-P.X)+FMath::Square(F.Z-P.Z)<280*280 : FMath::Abs(F.S - Here) < 620 && F.S > -60 && F.S < T.Length() + 40);
 		if (F.Root->IsVisible() != bShow) F.Root->SetVisibility(bShow, true);
 		if (!bShow) continue;
-		Place(F);
+		if(Group==&Fleet) Place(F);
 		const int32 Lamps = (F.bBraking && bRun ? 1 : 0) + (bLamps ? 2 + (Night > .5 ? 2 : 0) : 0);
 		if (Lamps != F.Lamps)
 		{

@@ -4,9 +4,24 @@ The Windows version of the browser game (ported from V28). It covers **eight gha
 
 To play, open `Unreal/Build/Windows/RedlineValley.exe`. Keep the whole `Windows` folder together; the .exe needs the files beside it.
 
+## 0.14.1 Frame pacing
+
+Particle effects reuse quad buffers. Mirror captures and pedestrian mesh updates are staggered. The mixer skips preparation when its queue is full.
+
+Run `./Unreal/tools/Test-City.ps1 -Benchmark -SkipRoads -Traffic 3 -WithAudio` from Gamedev for heavy traffic and audio verification. Add `-Paced` to include the normal frame limit. The benchmark logs long frames, active engine playback, generated 10 ms blocks and empty queue observations. Empty checks are sampled once per game tick and cannot detect every device dropout.
+
+## 0.14.0 Sawantwadi Living City
+
+- In free roam, G opens the navigation map. Click a road or choose a landmark to start guidance. F moves the car immediately, Delete clears a route. Directions are also available in Settings > Audio in English or Marathi.
+- RVCity builds a junction graph for the current track serial. It splits edges at the player and destination, and recalculates a shortest path every 320 ms during navigation. Distances use the in-game road geometry. ETA assumes typical road speeds.
+- RVServices precomputes local traffic lanes and uses the existing traffic meshes. The traffic setting selects 0, 5, 11 or 16 additional vehicles. Nearby vehicles check crossing traffic, people on marked crossings and the player. RVTownLife limits animated pedestrian updates by distance and batches shop shutters.
+- The bilingual cues and town voices in Content/Data/city.pcm are original Sound recordings downmixed to mono signed 16-bit PCM at 48 kHz. Cue positions are in ARVCar::TownAudio. The staged game needs no online speech provider.
+- Run `./Unreal/tools/Test-City.ps1 -Tour -Benchmark` in PowerShell from Gamedev for a packaged-build regression check with a separate temporary save. This does a 15-second warm-up, then records 30 seconds in each view at 1920 x 1080 High with fixed 85% render scale. It leaves reports and screenshots in the printed temporary directory.
+- To check the network run the packaged executable with `-ghat=sawantwadi.up -rvroads=C:/Temp/roads.txt -rvroad=sawantwadi -checkcity -save=C:/Temp/city-test.json` in a writable test directory. Check the .gps report alongside the road test. Tour word `gps2` shows the route to the ST bus stand from Moti Talav.
+
 ## 0.13.1 Free roam
 
-- **Free roam** in the main menu: twelve places on a map of Sawantwadi, no clock and no finish. `FRVTrack::Places` lists them, `FRVTrack::Beside` finds the street, `ARVCar::StartRoam` begins there. Pause > Go to a place moves on.
+- **Free roam** in the main menu: twelve places on a map of Sawantwadi, no clock and no finish. `FRVTrack::Places` lists them, `FRVTrack::Beside` finds the street, `ARVCar::StartRoam` begins there. The pause menu now offers GPS and fast travel.
 - `-rvroads=FILE -rvroad=sawantwadi` also drives away from every start. Tour words: `roam3`, `places3`, `placed3`, `rested3`, `roamend`.
 - Same network version as 0.13.0 (6).
 

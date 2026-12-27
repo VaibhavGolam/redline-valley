@@ -196,7 +196,7 @@ try {
         const wide = count > 65535, o = {kind: q.kind, lo, size, pos: keep(P), nrm: keep(N), rgb: keep(col), shine: keep(Uint8Array.from(q.s, v => Math.round(Math.min(1, v) * 255))), wide, idx: keep(wide ? q.i : Uint16Array.from(q.i))}; if (q.uv) o.uv = keep(q.uv); return o
       }
       const names = Object.keys(models), r3 = l => l.map(v => +v.toFixed(3)), head = Buffer.from(JSON.stringify({image: keep(Buffer.from(atlas, 'base64')), models: names.map(n => ({name: n, lo: r3(models[n].lo), hi: r3(models[n].hi), near: models[n].near.map(section), far: models[n].far.map(section)})), placed: plan.placed.map(([n, ...v]) => [names.indexOf(n), ...v]), wires: plan.wires}))
-      const full = Buffer.concat([head, Buffer.alloc((4 - head.length % 4) % 4, 32)]), size = Buffer.alloc(4); size.writeInt32LE(full.length); fs.writeFileSync(path.join(data, 'Cars/town.rvc'), Buffer.concat([Buffer.from('RVC2'), size, full, ...blobs]))
+      const full = Buffer.concat([head, Buffer.alloc((4 - head.length % 4) % 4, 32)]), size = Buffer.alloc(4); size.writeInt32LE(full.length); fs.writeFileSync(process.env.RV_TOWN_OUTPUT || path.join(data, 'Cars/town.rvc'), Buffer.concat([Buffer.from('RVC2'), size, full, ...blobs]))
       report(); console.log(`town: ${(plan.placed.reduce((n, [k]) => n + tris(models[k].near), 0) / 1e6).toFixed(2)} M triangles near, ${(plan.placed.reduce((n, [k]) => n + tris(models[k].far), 0) / 1e3).toFixed(0)} k far, ${(fs.statSync(path.join(data, 'Cars/town.rvc')).size / 1e6).toFixed(1)} MB`)
     }
   }

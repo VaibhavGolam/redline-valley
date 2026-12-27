@@ -606,6 +606,17 @@ void ARVHUD::DrawMap()
 		Draw(0, T.Length(), 6.5f, Cream);
 		if (!Car->Roaming()) Draw(P.Main, P.Main + 700, 6.5f, FLinearColor(FColor(0xff, 0x52, 0x5f)));
 	}
+	if (Car->Roaming() && Car->GPS.Active())
+	{
+		const auto& Route=Car->GPS.Line;
+		Lay(Route,0,Route.Num()-1,10,FLinearColor(.005f,.035f,.07f));
+		Lay(Route,0,Route.Num()-1,6,FLinearColor(.025f,.86f,1.f));
+		if(Route.Num())
+		{
+			const FVector2D End=On(Route.Last());
+			if(End.Size()<R-8) Picture(TEXT("dot"),CX+End.X-10,CY+End.Y-10,20,20,FLinearColor(.025f,.86f,1.f));
+		}
+	}
 	Picture(TEXT("ring"), CX - D / 2, CY - D / 2, D, D);
 	if (Car->Roaming()) for (const FRVPlace& Q : FRVTrack::Places())
 	{
@@ -657,11 +668,23 @@ void ARVHUD::DrawDriving()
 	// Stage, clock and how much of the climb is done.
 	Picture(TEXT("fade"), 0, 30, 620, 124, FLinearColor(.004f, .006f, .012f, .82f));
 	const bool bRoam = Car->Roaming();
-	if (bRoam)
+	if(bRoam && Car->GPS.Active())
+	{
+		const auto& Nav=Car->GPS;
+		const FLinearColor Aqua(.04f,.86f,1);
+		Rounded(36,28,446,118,FLinearColor(.004f,.011f,.02f,.94f));
+		Fill(36,42,6,90,Aqua);
+		Text(Nav.Turn,60,39,38,Cream,EFace::Heavy);
+		Text(Nav.Next>999 ? FString::Printf(TEXT("%.1f km"),Nav.Next/1000) : FString::Printf(TEXT("%.0f m"),Nav.Next),460,44,31,Aqua,EFace::Heavy,EAlign::Right);
+		Text(Nav.Name,60,91,22,Gold,EFace::Bold);
+		Text(FString::Printf(TEXT("%.2f km   %d min"),Nav.Left/1000,FMath::Max(1,FMath::CeilToInt32(Nav.Seconds/60))),460,92,19,Cream,EFace::Bold,EAlign::Right);
+	}
+	else if (bRoam)
 	{
 		double Off = 0;
 		const FString Name = FRVTrack::Places()[Car->NearestPlace(Off)].Name;
 		Text(TEXT("Free roam"), 44, 32, 46, Cream, EFace::Heavy, EAlign::Left, true);
+		Text(TEXT("G   GPS"), 280, 53, 21, Gold, EFace::Heavy, EAlign::Left, true);
 		const float Wide = Text(Name, 46, 92, 21, Gold, EFace::Heavy, EAlign::Left, true);
 		Text(Off < 60 ? FString(TEXT("here")) : Off < 1000 ? FString::Printf(TEXT("%d m away"), int32(FMath::RoundToInt(Off / 10)) * 10) : FString::Printf(TEXT("%.1f km away"), Off / 1000), 62 + Wide, 94, 19, Cream, EFace::Bold, EAlign::Left, true);
 	}
@@ -1047,7 +1070,12 @@ void ARVHUD::DrawRoads()
 	Heading(TEXT("Real roads of the Western Ghats"), TEXT("Choose a road"), X, 54);
 	List(X, 160, Wide, 66, true);
 	Keys({{TEXT("W S"), TEXT("Road")}, {TEXT("A D"), TEXT("Direction")}}, X + 520, H() - 82);
-	Button(TEXT("Go there"), TEXT("Enter"), X, H() - 83, 200, Red, ERVHit::Accept);
+	Button(Car->Roaming()?TEXT("Route"):TEXT("Go there"), TEXT("Enter"), X, H() - 83, 200, Red, ERVHit::Accept);
+	if (Car->Roaming())
+	{
+		Button(TEXT("Fast travel"),TEXT("F"),X+366,H()-83,216,Ink,ERVHit::Travel);
+		if(Car->GPS.Active()) Button(TEXT("Clear GPS"),TEXT("Del"),X+594,H()-83,218,Ink,ERVHit::ClearGPS);
+	}
 	Button(TEXT("Back"), TEXT("Esc"), X + 206, H() - 83, 150, FLinearColor(.05f, .06f, .085f, .95f), ERVHit::Cancel);
 
 	const int32 On = FMath::Clamp(Car->MenuIndex, 0, FRVTrack::Ghats().Num() - 1);
@@ -1106,10 +1134,15 @@ void ARVHUD::DrawRoam()
 	const float X = 78, Wide = 520;
 	Picture(TEXT("fade"), 0, 0, 1300, H(), FLinearColor(.004f, .006f, .012f, .97f));
 	Fill(0, 0, W(), H(), FLinearColor(.004f, .006f, .012f, .45f));
-	Heading(TEXT("Free roam   \u00B7   no clock, no finish"), TEXT("Sawantwadi"), X, 54);
+	Heading(Car->Roaming() ? TEXT("GPS   /   Choose a place or click a road") : TEXT("Free roam   \u00B7   no clock, no finish"), TEXT("Sawantwadi"), X, 54);
 	const TArray<FRVPlace>& All = FRVTrack::Places();
 	List(X, 160, Wide, 62, false);
-	Button(TEXT("Go there"), TEXT("Enter"), X, H() - 83, 200, Red, ERVHit::Accept);
+	Button(Car->Roaming()?TEXT("Route"):TEXT("Go there"), TEXT("Enter"), X, H() - 83, 200, Red, ERVHit::Accept);
+	if (Car->Roaming())
+	{
+		Button(TEXT("Fast travel"),TEXT("F"),X+366,H()-83,216,Ink,ERVHit::Travel);
+		if(Car->GPS.Active()) Button(TEXT("Clear GPS"),TEXT("Del"),X+594,H()-83,218,Ink,ERVHit::ClearGPS);
+	}
 	Button(TEXT("Back"), TEXT("Esc"), X + 206, H() - 83, 150, FLinearColor(.05f, .06f, .085f, .95f), ERVHit::Cancel);
 
 	const int32 On = FMath::Clamp(Car->MenuIndex, 0, All.Num() - 1);
@@ -1145,6 +1178,19 @@ void ARVHUD::DrawRoam()
 	for (int32 k = 1; k + 1 < Lines.Num(); ++k) Lay(Lines[k], 3.2f, FLinearColor(.36f, .37f, .36f));
 	Lay(Lines[0], 9, FLinearColor(.02f, .03f, .03f));
 	Lay(Lines[0], 5, Cream);
+	if (Car->Roaming())
+	{
+		Car->MapMid=Mid; Car->MapScale=Scale*U; Car->MapCentre=At(Mid)*U;
+		Press(PX,Top,PW,Tall,ERVHit::Pin);
+		if(Car->GPS.Active())
+		{
+			for(int32 I=1;I<Car->GPS.Line.Num();++I)
+			{
+				const FVector2D A=At(Car->GPS.Line[I-1]), B=At(Car->GPS.Line[I]);
+				if(A.X>PX && A.X<PX+PW && A.Y>Top && A.Y<Top+Tall) Canvas->K2_DrawLine(A*U,B*U,6*U,FLinearColor(.025f,.86f,1.f));
+			}
+		}
+	}
 	for (int32 Pass = 0; Pass < 2; ++Pass) for (int32 i = 0; i < All.Num(); ++i)
 	{
 		if ((i == On) != (Pass == 1)) continue;

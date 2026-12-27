@@ -81,7 +81,21 @@ private:
 
 	TArray<FKind> Kinds;
 	TMap<FString, FProp> Props;
-	TArray<FMover> Fleet;
+	TArray<FMover> Fleet, Local;
+	struct FBusRoute
+	{
+		TArray<FVector> Lane;
+		TArray<double> Stops;
+		double Progress=0, Hold=0;
+		int32 StopIndex=0;
+		UStaticMeshComponent* Rider=nullptr;
+	};
+	TArray<FBusRoute> Routes;
+	void BuildServices();
+	void RunServices(const FRVCarState& P,const FScene& Now,float Dt,bool bRun);
+	double CityLimit(const FMover& F,double Want) const;
+	double ServiceClock=0;
+	int32 CityDrive=-1;
 	TArray<FSolid> Solids;
 	TArray<FWalker> Walkers;
 	int32 Steps = 10;
@@ -112,8 +126,25 @@ private:
 	void UpdateTown(const FRVCarState& P, const FScene& Now, float Dt, bool bRun, float Night, double Glow);
 	struct FLamp { FVector At; bool bStreet; };
 	TArray<FLamp> LampSpots;
-	struct FStroller { int32 Look = 0, Frame = -1; double From = 0, To = 0, At = 0, Way = 1, Side = 1, Pause = 0; UStaticMeshComponent* Body = nullptr; };
+	TArray<USceneComponent*> DayMarket, NightFood, Shutters;
+	int32 TradingHour=-1;
+	struct FStroller {
+		bool bStudent=false;
+		UStaticMeshComponent* Umbrella=nullptr;
+		UStaticMeshComponent* Bag=nullptr;
+		double Pace=1.2, Due=0, Elapsed=0;
+		FVector2D Centre=FVector2D::ZeroVector;
+		int32 Look = 0, Frame = -1; double From = 0, To = 0, At = 0, Way = 1, Side = 1, Pause = 0; UStaticMeshComponent* Body = nullptr; };
 	TArray<FStroller> Strollers;
+	struct FCrosswalk
+	{
+		double S=0, Offset=0, Dir=1, Delay=0, NextFrame=0;
+		int32 Look=0;
+		UStaticMeshComponent* Body=nullptr;
+		UStaticMeshComponent* Umbrella=nullptr;
+	};
+	TArray<FCrosswalk> Walkways;
+	double CrossingLimit(double X,double Z,double A,double Long,double Want) const;
 	double Here = 0, Aside = 0; // the player on the main road; far to the side when in another street
 	double LampWait = 0, WindowShown = -1;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> TownLamps;

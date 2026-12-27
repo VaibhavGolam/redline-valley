@@ -72,6 +72,8 @@ const TArray<FRVOption>& RVSettings::List()
 		Pick(TEXT("pedals"), 5, TEXT("Pedal axes"), TEXT("Match throttle / brake to your wheel driver. Separate pedals rest at maximum unless marked +."), 0, {TEXT("Y / Rz"),TEXT("Y / Z"),TEXT("Z / Rz"),TEXT("Combined Y"),TEXT("Y / Z +"),TEXT("Z / Rz +")}),
 		Slide(TEXT("force"), 5, TEXT("Force feedback"), TEXT("Opt in to steering forces on constant-force wheels. Start low. Zero disables the effect."), 0, 0, 100, 5, TEXT("%")),
 		Slide(TEXT("wheelGain"), 5, TEXT("Steering gain"), TEXT("Higher values require less physical rotation."), 100, 50, 300, 10, TEXT("%")),
+		Pick(TEXT("gpsVoice"), 1, TEXT("GPS voice"), TEXT("Spoken directions in Sawantwadi. Press G during free roam to set a route."), 1, {TEXT("Off"),TEXT("English"),TEXT("Marathi")}),
+		Slide(TEXT("cityLevel"), 1, TEXT("City ambience"), TEXT("Market calls, bus announcements and temple bells."), 80, 0, 100, 5, TEXT("%")),
 	};
 	check(All.Num() == RVOpt::Num);
 	return All;

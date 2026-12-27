@@ -108,6 +108,9 @@ private:
 struct FRVProfile
 {
 	int32 Coins = 0;
+	int32 CityJobs=0, CityIncome=0, Parked=-1;
+	double CityFuel=100;
+	FString Receipt;
 	FRVCareer Career;
 	FString Current = TEXT("sedan");
 	TSet<FString> Cars;                   // bought ones

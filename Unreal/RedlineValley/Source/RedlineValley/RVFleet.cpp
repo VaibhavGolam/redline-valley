@@ -343,6 +343,7 @@ void FRVProfile::WriteShared(const FObj& O) const
 
 void FRVProfile::ReadProgress(const FObj& O)
 {
+	CityJobs=CityIncome=0; CityFuel=100; Parked=-1; Receipt.Reset();
 	Coins = Rank = BestDrift = 0; BestTime = 0;
 	Current = TEXT("sedan"); Ghat.Reset();
 	Cars.Reset(); Builds.Reset(); Parts.Reset(); Times.Reset(); Beaten.Reset(); RivalTimes.Reset();
@@ -354,6 +355,11 @@ void FRVProfile::ReadProgress(const FObj& O)
 	auto Real = [&](const FObj& From, const TCHAR* Key, double Lo, double Hi, double Else) { return From->TryGetNumberField(Key, N) && FMath::IsFinite(N) ? FMath::Clamp(N, Lo, Hi) : Else; };
 	auto Whole = [&](const FObj& From, const TCHAR* Key, int32 Hi = 2000000000) { return FMath::RoundToInt(Real(From, Key, 0, Hi, 0)); };
 	Coins = Whole(O, TEXT("coins"));
+	CityJobs=Whole(O,TEXT("cityJobs"));
+	CityIncome=Whole(O,TEXT("cityIncome"));
+	CityFuel=Real(O,TEXT("cityFuel"),0,100,100);
+	Parked=Whole(O,TEXT("cityParking"),12)-1;
+	O->TryGetStringField(TEXT("cityReceipt"),Receipt);
 	BestTime = Real(O, TEXT("bestTime"), 0, 1e6, 0);
 	BestDrift = Whole(O, TEXT("bestDrift"));
 	O->TryGetStringField(TEXT("ghat"), Ghat);
@@ -423,6 +429,11 @@ void FRVProfile::ReadProgress(const FObj& O)
 void FRVProfile::WriteProgress(const FObj& O) const
 {
 	O->SetNumberField(TEXT("coins"), Coins);
+	O->SetNumberField(TEXT("cityJobs"),CityJobs);
+	O->SetNumberField(TEXT("cityIncome"),CityIncome);
+	O->SetNumberField(TEXT("cityFuel"),CityFuel);
+	O->SetNumberField(TEXT("cityParking"),Parked+1);
+	O->SetStringField(TEXT("cityReceipt"),Receipt);
 	O->SetNumberField(TEXT("bestTime"), BestTime);
 	O->SetNumberField(TEXT("bestDrift"), BestDrift);
 	O->SetStringField(TEXT("ghat"), Ghat);

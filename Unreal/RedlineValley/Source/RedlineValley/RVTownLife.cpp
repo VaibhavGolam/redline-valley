@@ -120,6 +120,7 @@ void ARVTraffic::BuildTown()
 		H->AddInstances(Where[m], false, true, false);
 		H->BuildTreeIfOutdated(true, true);
 		Parts.Add(H);
+		if(Name.StartsWith(TEXT("market"))) DayMarket.Add(H);
 	}
 	Swap(Signs, TownSigns);
 
@@ -155,6 +156,41 @@ void ARVTraffic::BuildTown()
 		if (S.Mesh) { Held.Add(S.Mesh); Put(Root, S, FTransform::Identity, false, 0, 0); }
 	}
 
+	// Closed fronts share a roller mesh. Only the hour change toggles the batch.
+	auto Finish = [&](FRVMeshBuilder& B)
+	{
+		FShape S;
+		B.Shine.Init(FVector2D(.04,.57),B.V.Num());
+		S.Mesh=FRVMeshBuilder::Bake(this,{{&B,Plain}});
+		if(S.Mesh) Held.Add(S.Mesh);
+		return S;
+	};
+	FRVMeshBuilder Blind;
+	auto Box=[](FRVMeshBuilder& B,double X,double Y,double Z,double L,double D,double H,uint32 Colour)
+	{
+		B.Box(FTransform(FVector(X,Y,Z)),FVector(L,D,H),FLinearColor(FColor((Colour>>16)&255,(Colour>>8)&255,Colour&255)));
+	};
+	Box(Blind,0,0,142,6,100,230,0x49606b);
+	for(int32 J=0;J<18;++J) Box(Blind,3,0,34+J*12,2,100,1.6,0x263e4a);
+	Box(Blind,6,0,42,6,7,6,0xb29a54);
+	const FShape Gate=Finish(Blind);
+	TArray<FTransform> Closed;
+	FRVMeshBuilder Cart;
+	Box(Cart,0,0,75,84,183,48,0xb94624);
+	Box(Cart,0,0,103,90,193,9,0xe4cd95);
+	for(int32 Side:{-1,1})
+	{
+		Box(Cart,0,88*Side,146,6,6,162,0x462720);
+		Box(Cart,0,75*Side,30,57,6,56,0x293438);
+	}
+	for(int32 J=0;J<9;++J) Box(Cart,0,(J-4)*23,225,125,23,13,J%2 ? 0xf2cd78:0xb02922);
+	for(int32 J=0;J<3;++J)
+	{
+		Cart.Prism(FVector(0,-52+52*J,107),19,26,12,FLinearColor(.34f,.31f,.26f));
+		Cart.Prism(FVector(0,-52+52*J,133),21,5,12,FLinearColor(.64f,.62f,.56f),.5f);
+	}
+	const FShape Food=Finish(Cart);
+
 	// ---- who is about
 	FRandomStream R(6061);
 	auto Kind = [this](const TCHAR* Name) { return Kinds.IndexOfByPredicate([&](const FKind& K) { return K.Name == Name; }); };
@@ -169,7 +205,7 @@ void ARVTraffic::BuildTown()
 		for (const FRVTrack::FHit& H : Near) if (FMath::Abs(H.Side) < T.Half(H.S) + .55 + Reach) return; // never in the way
 		Park(K, FTransform(FRotator(0, YawDeg(E.A + Turn), 0), ToUE(P.X, FMath::Max(E.Y + .05, W->TownGround(P.X, P.Y, false) + .02), P.Y)), Kinds[K].Paints.Num() ? Kinds[K].Paints[R.RandHelper(Kinds[K].Paints.Num())] : FLinearColor::White);
 	};
-	static const TCHAR* Folk[] = {TEXT("woman"), TEXT("man_tea"), TEXT("boy"), TEXT("vendor"), TEXT("walk0_2"), TEXT("walk1_2"), TEXT("walk2_2")};
+	static const TCHAR* Folk[] = {TEXT("woman"), TEXT("man_tea"), TEXT("boy"), TEXT("vendor"), TEXT("walk0_2"), TEXT("walk1_2"), TEXT("walk2_2"), TEXT("lean_man"), TEXT("man_tea")};
 	auto Person = [&](const FThing& E, double X, double Z, double Turn, int32 Who, double Up = 0) { PutProp(Folk[Who % UE_ARRAY_COUNT(Folk)], Turned(E, X, Z, Turn, Up), 5000, 16000); };
 	int32 Shops = 0, Homes = 0, Halls = 0;
 	for (const FThing& E : Q.Things)
@@ -181,6 +217,28 @@ void ARVTraffic::BuildTown()
 		{
 			LampSpots.Add({ToUE(Spot(E, 0, 1.3).X, E.Y + 2.35, Spot(E, 0, 1.3).Y), false});
 			++Shops;
+			if(N.StartsWith(TEXT("shop")))
+			{
+				const int32 Index=FCString::Atoi(*N.Right(1)), Bays=Index%4==1 ? 3 : 2;
+				const double Bay=Index%3==0 ? 3.5 : Index%3==1 ? 3.2 : 3.8;
+				for(int32 J=0;J<Bays;++J)
+				{
+					const auto Front=Spot(E,(J-(Bays-1)*.5)*Bay,.14);
+					Closed.Add(FTransform(FRotator(0,YawDeg(E.A),0),ToUE(Front.X,E.Y,Front.Y),FVector(1,Bay-.3,1)));
+				}
+			}
+			if(Shops%11==0 && Far<850)
+			{
+				const auto Point=Spot(E,0,2.35);
+				FRVTrack::FHits Roads; T.Around(Point.X,Point.Y,Roads);
+				bool Clear=true;
+				for(const auto& H:Roads) if(FMath::Abs(H.Side)<T.Half(H.S)+1.6) Clear=false;
+				if(Clear)
+				{
+					if(auto* Stall=Put(Root,Food,Turned(E,0,2.35,0),true,0,9500)) NightFood.Add(Stall);
+					if(const auto* Cook=Props.Find(TEXT("vendor"))) if(auto* Seller=Put(Root,Cook->Near,Turned(E,0,1.58,0),true,0,8500)) NightFood.Add(Seller);
+				}
+			}
 			if (Far > 900 && Shops % 3) continue;
 			if (Shops % 4 == 0) { Person(E, R.FRandRange(-2.f, 2.f), .95, UE_PI + R.FRandRange(-.5f, .5f), Shops); }
 			if (Shops % 9 == 1) { Person(E, 1.1, 1.7, 2.6, Shops + 2); Person(E, .3, 1.9, -.7, Shops + 5); }
@@ -198,8 +256,10 @@ void ARVTraffic::BuildTown()
 		}
 		else if (N.StartsWith(TEXT("market")))
 		{
+			const int32 Begin=Parts.Num();
 			PutProp(TEXT("vendor"), Turned(E, .75, -.95, 0, .1), 5000, 16000);
 			Person(E, R.FRandRange(-1.f, .2f), 1.75, UE_PI + R.FRandRange(-.4f, .4f), Halls++);
+			for(int32 J=Begin;J<Parts.Num();++J) DayMarket.Add(Parts[J]);
 		}
 		else if (N == TEXT("busstand"))
 		{
@@ -237,12 +297,36 @@ void ARVTraffic::BuildTown()
 		TownLamps.Add(L);
 	}
 
+	if(Gate.Mesh && Closed.Num())
+	{
+		auto* H=NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+		H->SetupAttachment(Root); H->SetMobility(EComponentMobility::Movable);
+		H->SetStaticMesh(Gate.Mesh); H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		H->SetCastShadow(false); H->SetCullDistances(8500,10500); H->RegisterComponent();
+		H->AddInstances(Closed,false,true,false);
+		Parts.Add(H); Shutters.Add(H);
+	}
+	TArray<FShape> Canopy;
+	for(const auto& Tint : {FLinearColor(.03f,.26f,.48f),FLinearColor(.88f,.24f,.03f),FLinearColor(.57f,.034f,.13f),FLinearColor(.06f,.37f,.23f)})
+	{
+		FRVMeshBuilder B;
+		B.Prism(FVector(7,0,181),59,13,12,Tint,.73f);
+		B.Prism(FVector(7,0,194),43,10,12,Tint*1.18f,.32f);
+		B.Prism(FVector(7,0,204),14,5,12,Tint,.08f);
+		Box(B,12,20,151,2,2,90,0x3a3a39);
+		Canopy.Add(Finish(B));
+	}
+	FRVMeshBuilder Bag;
+	Box(Bag,-17,0,119,15,32,39,0x193457);
+	Box(Bag,-25,0,115,5,26,17,0xc36a25);
+	const FShape Pack=Finish(Bag);
+
 	// Strollers along the busy streets: they walk between two crossings, off the tarmac.
-	for (int32 k = 0; k < T.Streets().Num() && Strollers.Num() < 46; ++k)
+	for (int32 k = 0; k < T.Streets().Num() && Strollers.Num() < 82; ++k)
 	{
 		const FRVTrack::FStreet& S = T.Streets()[k];
 		const double Long = k ? S.Long : T.Town;
-		for (double At = 30; At + 40 < Long && Strollers.Num() < 46; At += 90 + 120 * R.FRand())
+		for (double At = 30; At + 40 < Long && Strollers.Num() < 82; At += 32 + 55 * R.FRand())
 		{
 			const double Mid = k ? S.Base + At : T.bDown ? T.Length() - At : At;
 			const FVector2D P = T.At(Mid);
@@ -264,8 +348,34 @@ void ARVTraffic::BuildTown()
 			if (G.To - G.From < 8) continue;
 			G.At = Mid; G.Way = R.FRand() < .5f ? 1 : -1;
 			if (const FProp* Shape = Props.Find(FString::Printf(TEXT("walk%d_0"), G.Look))) G.Body = Put(Root, Shape->Near, FTransform::Identity, true, 0, 11000);
-			if (G.Body) Strollers.Add(G);
+			if(G.Body)
+			{
+				G.Pace=R.FRandRange(.94f,1.62f);
+				G.Centre=P;
+				G.bStudent=FVector2D::Distance(P,{-199.74,491.88})<180 || Strollers.Num()%9==7;
+				if(G.bStudent)
+				{
+					G.Body->SetRelativeScale3D(FVector(Strollers.Num()%2 ? .91:.79));
+					G.Bag=Put(G.Body,Pack,FTransform::Identity,false,0,6500);
+				}
+				G.Umbrella=Put(G.Body,Canopy[Strollers.Num()%4],FTransform::Identity,false,0,9000);
+				G.Body->SetVisibility(false,true);
+				Strollers.Add(G);
+			}
 		}
+	}
+	// Cross on a marked strip only after a clear gap in both directions.
+	for(double At:{570.,999.,1285.,1752.,2110.})
+	{
+		FCrosswalk C;
+		C.S=T.Out(At); C.Look=Walkways.Num()%3; C.Dir=C.Look==1 ? -1 : 1;
+		C.Delay=2+Walkways.Num()*1.4; C.Offset=-C.Dir*(T.Half(C.S)+1);
+		if(const auto* Shape=Props.Find(FString::Printf(TEXT("walk%d_0"),C.Look)))
+			C.Body=Put(Root,Shape->Near,FTransform::Identity,true,0,9200);
+		if(!C.Body) continue;
+		C.Umbrella=Put(C.Body,Canopy[C.Look],FTransform::Identity,false,0,8500);
+		C.Body->SetVisibility(false,true);
+		Walkways.Add(C);
 	}
 	UE_LOG(LogTemp, Display, TEXT("Redline: town built in %.2f s, %d shops, %d homes, %d lamps, %d strollers"), FPlatformTime::Seconds() - T0, Shops, Homes, LampSpots.Num(), Strollers.Num());
 	Layout.Reset();
@@ -300,14 +410,76 @@ void ARVTraffic::UpdateTown(const FRVCarState& P, const FScene& Now, float Dt, b
 		}
 	}
 
+	const int32 Hour=W->CityHour();
+	if(TradingHour!=Hour)
+	{
+		TradingHour=Hour;
+		for(auto* M:DayMarket) M->SetVisibility(Hour<3);
+		for(auto* M:NightFood) M->SetVisibility(Hour>=3);
+		for(auto* M:Shutters) M->SetVisibility(Hour==4 || Hour==0);
+	}
+	if(bRun) for(auto& C:Walkways)
+	{
+		const auto Q=T.At(C.S);
+		const bool Active=FMath::Square(P.X-Q.X)+FMath::Square(P.Z-Q.Y)<95*95 && Hour!=4 && T.StreetsOpen();
+		if(C.Body->IsVisible()!=Active) C.Body->SetVisibility(Active,true);
+		if(!Active) continue;
+		const bool Rain=W->Rainfall()>.13;
+		if(C.Umbrella && C.Umbrella->IsVisible()!=Rain) C.Umbrella->SetVisibility(Rain);
+		const double A=T.Angle(C.S), Sn=FMath::Sin(A), Cs=FMath::Cos(A);
+		if(C.Delay>0)
+		{
+			C.Delay-=Dt;
+			if(C.Delay<=0)
+			{
+				auto Near=[&](double X,double Z,double Heading,double V)
+				{
+					const double Speed=V*FMath::Cos(Heading-A), D=(Q.X-X)*Sn+(Q.Y-Z)*Cs;
+					return FMath::Abs((Q.X-X)*Cs-(Q.Y-Z)*Sn)<8 && (FMath::Abs(D)<8 || (Speed*D>0 && FMath::Abs(D)<10+FMath::Abs(Speed)*3));
+				};
+				if(Near(P.X,P.Z,P.A,P.V)) C.Delay=.5;
+				for(auto* Group:{&Fleet,&Local}) for(const auto& B:*Group)
+					if(B.bOn && Near(B.X,B.Z,B.A,B.V)) C.Delay=.5;
+			}
+		}
+		else
+		{
+			C.Offset+=C.Dir*Dt*(Rain?2.1:1.65);
+			if(C.Offset*C.Dir>=T.Half(C.S)+1) {C.Dir=-C.Dir; C.Delay=12+C.Look*3;}
+		}
+		C.NextFrame-=Dt;
+		if(C.NextFrame>0) continue;
+		C.NextFrame=.04;
+		const double X=Q.X+C.Offset*Cs,Z=Q.Y-C.Offset*Sn;
+		const int32 Frame=C.Delay>0 ? 2 : FMath::FloorToInt((C.Dir*C.Offset+10)*Steps/1.25)%Steps;
+		if(const auto* S=Props.Find(FString::Printf(TEXT("walk%d_%d"),C.Look,Frame))) C.Body->SetStaticMesh(S->Near.Mesh);
+		C.Body->SetWorldLocationAndRotation(ToUE(X,T.Surface(X,Z,T.Height(C.S))+.04,Z),FRotator(0,YawDeg(A+C.Dir*UE_HALF_PI),0));
+	}
 	for (FStroller& G : Strollers)
 	{
 		if (!bRun) break;
-		const FVector2D C = T.At(G.At);
-		if (FMath::Abs(C.X - P.X) + FMath::Abs(C.Y - P.Z) > 150) continue;
-		if (G.Pause > 0) G.Pause -= Dt;
-		else G.At += G.Way * 1.22 * Dt;
+		const FVector2D& C=G.Centre;
+		const double Away=FMath::Square(C.X-P.X)+FMath::Square(C.Y-P.Z);
+		const bool Active=Away<110*110 && (!G.bStudent || Hour==1 || Hour==2) && (Hour!=4 || G.Look==1);
+		const bool Entering=Active && !G.Body->IsVisible();
+		if(G.Body->IsVisible()!=Active) G.Body->SetVisibility(Active,true);
+		if(!Active) continue;
+		const bool Rain=W->Rainfall()>.13;
+		if(G.Umbrella && G.Umbrella->IsVisible()!=Rain) G.Umbrella->SetVisibility(Rain);
+		const double Interval=Away>42*42 ? .095:.033;
+		G.Elapsed+=Dt;
+		G.Due-=Dt;
+		if(!Entering && G.Due>0) continue;
+		const double StepTime=G.Elapsed;
+		G.Elapsed=0;
+		// Stable individual phase so all the people in a block don't
+		// change mesh on the same frame. Integrate actual elapsed time.
+		G.Due=Entering ? Interval*(.1+.9*FMath::Frac(FMath::Abs(G.From)*.618034))
+			: Interval+FMath::Fmod(G.Due,Interval);
+		if (G.Pause > 0) G.Pause -= StepTime;
+		else G.At += G.Way * G.Pace * StepTime * (Rain ? 1.22 : 1.);
 		if (G.At > G.To || G.At < G.From) { G.At = FMath::Clamp(G.At, G.From, G.To); G.Way = -G.Way; G.Pause = 1.5 + 3 * FMath::FRand(); }
+		G.Centre=T.At(G.At);
 		const double A = T.Angle(G.At), U = G.Side * (T.Half(G.At) + .95), X = C.X + FMath::Cos(A) * U, Z = C.Y - FMath::Sin(A) * U;
 		const int32 Frame = G.Pause > 0 ? Steps / 4 : FMath::FloorToInt(FMath::Fmod(FMath::Abs(G.At - G.From) / 1.2, 1.0) * Steps) % Steps;
 		const int32 Shown = G.Way > 0 ? Frame : (Steps - Frame) % Steps;
