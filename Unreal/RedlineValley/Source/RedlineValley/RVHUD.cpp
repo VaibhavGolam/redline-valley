@@ -458,7 +458,7 @@ void ARVHUD::DrawTitle()
 	Text((Car->bRacePicker ? FString(TEXT("RACES  /  ")) : FString()) + FString(G.Name) + TEXT("  \u00B7  ") + Here.Way(), X + 30, Y, 27, Cream, EFace::Heavy, EAlign::Left, true);
 	Text(FString::Printf(TEXT("%.2f km   \u00B7   %d m to %d m"), G.Km, FMath::RoundToInt32(Here.Height(0)), FMath::RoundToInt32(Here.Height(Here.Length()))) + (Best > 0 ? TEXT("   \u00B7   best ") + Fmt(Best) : FString()), X + 30, Y + 34, 18, Gold, EFace::Bold, EAlign::Left, true);
 	List(X, Y + 72, Wide, Car->MenuRows().Num() > 10 ? 47 : 51, true);
-	static const FString Version = TEXT("0.20.0");
+	static const FString Version = TEXT("0.21.0");
 	Text(TEXT("V") + Version + TEXT("   /   GHAT RACING"),W()-46,72,16,Dim,EFace::Heavy,EAlign::Right,true);
 	Coins(W() - 40, 104);
 

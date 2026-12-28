@@ -1,4 +1,4 @@
-REDLINE VALLEY 0.20.0 - Racing in Traffic
+REDLINE VALLEY 0.21.0 - Shared Roads
 
 TO START
 1. Unzip the whole folder first. Do not run the game from inside the zip.
@@ -7,6 +7,18 @@ TO START
    It may install a Microsoft Visual C++ file the first time: allow it.
 3. You need Windows 10 or 11, 64-bit, and a graphics card with DirectX 12 (made for a laptop RTX 3050 or better).
    If it is slow: Settings > Video > Graphics > Medium or Low.
+
+SHARED ROADS
+In Race friends the host uses O before choosing Ready to select 0, 1 or 2 AI drivers.
+The default is 2. Human players get priority on the six-car grid. With five friends
+plus the host, all six cars are human. Everyone competes for individual places.
+The host's Settings > Game > Traffic choice applies for the race. Through traffic
+follows a shared timetable. Impacts affect your car while civilians stay on schedule.
+Town side streets and their local services remain closed for these races.
+
+CABIN
+Garage > Cabin > Dashboard offers the spring duck, lucky cat, miniature racer and
+cactus, or choose None. Press C to see them lean as you corner, accelerate and brake.
 
 TOWN SPRINTS
 Choose Races > Town sprints. Pick one of nine courses and use A / D to reverse it.
@@ -178,5 +190,5 @@ GARAGE
 Every car now has its own parts, with its own names. A car you already changed keeps its choices, but they look different.
 
 TRAFFIC AND WEATHER
-Settings > Game has Traffic (Off, Light, Normal, Busy). Solo races use this setting. Online friend races run without civilian traffic.
+Settings > Game has Traffic (Off, Light, Normal, Busy). Solo races use this setting. Online friend races use the host's traffic level.
 Time of day "Day passes" goes from evening into night and morning, with fog at dusk and dawn. It never rains in fog.

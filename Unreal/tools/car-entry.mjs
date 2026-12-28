@@ -1,3 +1,4 @@
+import {instruments,trim as dashTrim} from './cabins/trim.mjs'
 // Bundled by export-vehicles.mjs and run inside headless Chrome. Builds a car exactly as
 // the web game does, then flattens each part into per-material triangle lists.
 import * as T from 'three'
@@ -257,6 +258,7 @@ window.exportCar = async style => {
   for (const [name, o] of Object.entries(loose)) { o.rotation.set(0, 0, 0); parts[name] = pack(flatten(asIs(o))); spots[name] = place(o, cab) }
   // The seats on their own, for the upholstery view in the garage.
   const seats = cab.children.filter(c => c.name === 'seatBase' || c.isGroup && Math.abs(c.rotation.x + .142) < .001 && Math.abs(Math.abs(c.position.x) - .407) < .001)
+  dashTrim(style,cab,parts,spots,g=>pack(flatten(asIs(g))),place,rim)
   parts.cabin = pack(flatten(survey(car, cab, INSIDE, {skip: [man, rim, gauges, ...seats, ...Object.values(loose)]})))
   parts.seats = pack(flatten(survey(car, cab, INSIDE, {skip: cab.children.filter(c => !seats.includes(c))})))
   parts.rim = pack(flatten(asIs(rim))); const rimAt = place(rim, cab)
@@ -303,7 +305,7 @@ window.exportCar = async style => {
   for (const manual of [false, true]) for (let gear = -1; gear <= 6; gear++) {
     if (manual && gear > 5) continue
     car.update({...calm, manual, gear}, true, 0, 0, 0, .016, 0)
-    dials[gear < 0 ? 'N' : gear === 0 ? 'R' : (manual ? 'M' : 'D') + gear] = gauges.material.map.image.toDataURL('image/png').split(',')[1]
+    dials[gear < 0 ? 'N' : gear === 0 ? 'R' : (manual ? 'M' : 'D') + gear] = instruments(style,gauges.material.map.image).toDataURL('image/png').split(',')[1]
   }
   return {style, wheels, cabinOffset: cab.position.toArray(), rimAt, needleAt, gaugesAt, bounds: [...box.min.toArray(), ...box.max.toArray()], parts, images, dials, spots, works, worksImages, rotors, open,
     seat: {hip: seat.hip, lean: seat.lean, wheel: seat.wheel, low: seat.low}, cabWheel: wheel.position.toArray()}
@@ -324,6 +326,7 @@ window.exportFleet = () => {
     }
   })
   const cost = fields.map((f, i) => Array.from({length: options[f]?.length || 0}, (_, v) => { const s = clean(); s[i] = v; return wallet.quote('export', s, clean()) }))
-  return {cars, fields, titles, options: fields.map(f => options[f] || []), cost, colors, seatColors, lampColors, focus,
+  cost[4]=[0,0,0,0,0]
+  return {cars, fields, titles, options: fields.map(f => f==='ornament'?['Spring duck','None','Lucky cat','Little racer','Cactus']:options[f] || []), cost, colors, seatColors, lampColors, focus,
     tabs: tabs.map(([name, title, rows, help]) => ({name, title, rows, help})), details: fields.map((_, i) => details[i] || '')}
 }

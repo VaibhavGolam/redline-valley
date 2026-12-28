@@ -36,6 +36,8 @@ public:
 		bool bMoving = true;   // not in a menu that stops the road
 		bool bOutside = true;  // not in the garage
 		bool bOncomingOnly = false; // the title screen's car stands in the other lane
+		double SharedTime=-1;
+		int32 SharedRace=0;
 		bool bSolid = true, bSprint=false;
 	};
 	// Drives everyone on and lets the player's car touch them.
@@ -47,6 +49,7 @@ public:
 	void Dots(TArray<FVector2D>& Out) const;
 	int32 Count() const;
 	struct FMovingBody { double X,Z,A,V,W,L; };
+	void RaceGuide(FRVCarState& Driver,RVDrive::FBot& Mind,double Time,int32 Heat,int32 Amount) const;
 	void Nearby(TArray<FMovingBody>& Out) const;
 
 private:
@@ -160,5 +163,6 @@ private:
 	void Restart(double S);
 	void Plan(const FRVCarState& P, const FRVCarSpec& Car, double PlayerV);
 	void Place(FMover& F);
+	void RacePose(FMover& F,double Centre,double Seconds,int32 Heat) const;
 	void Meet(FRVCarState& P, const FRVCarSpec& Car, float Dt);
 };

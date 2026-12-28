@@ -6,6 +6,8 @@
 #include "RVSettings.h"
 #include "RVTrack.h"
 #include "RVWorld.h"
+#include "RVTraffic.h"
+#include "RVHazards.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "HAL/PlatformApplicationMisc.h"
@@ -49,7 +51,7 @@ TArray<FRVStanding> ARVCar::Standings() const
 {
 	TArray<FRVStanding> All;
 	All.Add({Foe >= 0 || Profile.Name.IsEmpty() ? FString(TEXT("You")) : Profile.Name, P.S, MyTime, true, false});
-	for (const FRVRacer& F : Field) All.Add({F.Name, F.At.S + (Foe >= 0 ? 0 : F.At.V * Link.Lag(F.Id)), F.Time, false, F.bGone});
+	for (const FRVRacer& F : Field) All.Add({F.Name, F.At.S + (Foe >= 0 || (Link.IsHost() && F.Id>=FRVLink::Most) ? 0 : F.At.V * Link.Lag(F.Id)), F.Time, false, F.bGone});
 	All.StableSort([](const FRVStanding& A, const FRVStanding& B)
 	{
 		if ((A.Time > 0) != (B.Time > 0)) return A.Time > 0;
@@ -67,8 +69,11 @@ FString ARVCar::LobbyText() const
 	const double Waited = Link.Waited(FPlatformTime::Seconds());
 	if (Link.IsUp())
 	{
-		if (!bReady) return Link.IsHost() ? FString::Printf(TEXT("%d of 6 are here. Pick a car, then choose Ready. The race starts when everybody is. More friends can still join with the same code."), Link.Others().Num() + 1)
-			: FString::Printf(TEXT("%d of 6 are here. Pick a car, then choose Ready. The race starts when everybody is."), Link.Others().Num() + 1);
+		if(!bReady)
+		{
+			const TCHAR* Flow[]={TEXT("Off"),TEXT("Light"),TEXT("Normal"),TEXT("Busy")};
+			return FString::Printf(TEXT("%d players   /   %d AI   /   Traffic %s. %s"),Link.Others().Num()+1,FMath::Min(Link.Requested,5-Link.Others().Num()),Flow[Link.Density],Link.IsHost()?TEXT("O changes AI count. Choose Ready to race."):TEXT("Choose Ready to race."));
+		}
 		FString Slow;
 		for (const FRVLink::FMate& M : Link.Others()) if (!M.Card.bReady) Slow += (Slow.IsEmpty() ? TEXT("") : TEXT(", ")) + Link.NameOf(M.Id);
 		return Slow.IsEmpty() ? FString(TEXT("Starting...")) : TEXT("Waiting for ") + Slow + TEXT(".");
@@ -121,6 +126,7 @@ void ARVCar::UpdateLink(float Dt)
 	Mine.Name = Profile.Name; Mine.Car = Spec().Id; Mine.Build = Profile.BuildOf(Spec().Id); Mine.Look = Profile.Look; Mine.bReady = bReady;
 	Mine.Road = FRVTrack::Get().Ghat * 2 + (FRVTrack::Get().bDown ? 1 : 0);
 	// The door is open in the menus, and shut from the countdown until the host is back in the lobby.
+	if(Link.IsHost()) Link.Density=TestTraffic>=0 ? FMath::Clamp(TestTraffic,0,3) : Option(RVOpt::Traffic);
 	Link.Tick(Now, Mine, !Racing() && Link.RaceAt < Now);
 	for (FString News; Link.News(News);) Message(News);
 	if (Link.Lost() || Link.Mode() == FRVLink::EMode::Off)
@@ -181,7 +187,9 @@ void ARVCar::UpdateLink(float Dt)
 	const FVector Eye = (ChaseCamera->IsActive() ? ChaseCamera : CockpitCamera)->GetComponentLocation();
 	for (FRVRacer& F : Field)
 	{
-		const FRVLink::FMate* Who = Link.Find(F.Id);
+		const bool Computer=F.Id>=FRVLink::Most;
+		if(Computer && Link.IsHost()) continue;
+		const FRVLink::FMate* Who = Computer?&Link.Rivals[F.Id-FRVLink::Most]:Link.Find(F.Id);
 		// Nothing for a while: they have gone, or are back in the lobby.
 		// What was heard in an earlier race does not count.
 		const bool bQuiet = !Who || (Who->StateAt > RaceFrom ? Now - Who->StateAt > 3 : Now - GoAt > 6);
@@ -200,6 +208,7 @@ void ARVCar::UpdateLink(float Dt)
 		F.Car->Show(F.At, Dt, World.Get(), Eye);
 		if (F.At.Finished > 0 && F.Time <= 0) { F.Time = F.At.Finished; if (MyTime <= 0) Message(F.Name + TEXT(" has finished")); }
 	}
+	if(Link.IsHost() && Link.RaceAI) DriveRivals(Now,Dt);
 }
 
 // Rows of two, eight metres apart, the last row on the line itself.
@@ -234,7 +243,28 @@ void ARVCar::StartRace()
 	float At = 0;
 	if (FParse::Value(FCommandLine::Get(), TEXT("at="), At)) StartS = At;
 	const double Line = StartS;
-	MySpot = GridSpot(Link.Grid.Find(Link.Me()), Link.Grid.Num());
+	const int32 Total=Link.Grid.Num()+Link.RaceAI;
+	MySpot = GridSpot(Link.Grid.Find(Link.Me())+Link.RaceAI,Total);
+	for(int32 I=0;I<Link.RaceAI;++I)
+	{
+		const auto Spot=GridSpot(I,Total);
+		const auto& L=RVLegends::List()[(Link.Race+I*5+FRVTrack::Get().Ghat)%12];
+		auto Card=RVLegends::Card(L); Card.Build.Gift=0;
+		auto& Racer=Field.AddDefaulted_GetRef();
+		Racer.Id=FRVLink::Most+I; Racer.Name=FString(L.Name)+TEXT(" [AI]");
+		int32 Slot=4;
+		while(Slot>=0 && Cars.IsValidIndex(Slot) && Field.ContainsByPredicate([&](const FRVRacer& Q){return Q.Car && Q.Car==Cars[Slot];})) --Slot;
+		if(Slot==0){ShownLegend=-1; Dressed=-1;}
+		Racer.Car=Other(Slot); WornCard[Slot]=-1;
+		Racer.Car->Wear(Card); Racer.Car->bStanding=false; Racer.Car->Guarded=nullptr;
+		auto& Machine=OnlineAI[I]; Machine=FGridAI{};
+		auto& Vehicle=Machine.State;
+		Vehicle=RVDrive::Start(Line+Spot.X,FRVFleet::Get().Find(L.Car),FRVTune(Card.Build));
+		Vehicle.X+=(Spot.Y-2.15)*FMath::Cos(Vehicle.A); Vehicle.Z-=(Spot.Y-2.15)*FMath::Sin(Vehicle.A);
+		Vehicle.Side=Spot.Y;
+		Machine.Mind.Skill=I?.85:.66; Machine.Mind.Flair=I?.8:.32; Machine.Mind.Lane=Spot.Y;
+		Racer.At=Moment(Vehicle); Racer.At.T=1;
+	}
 	StartS += MySpot.X;
 	StartDrive();
 	StartS = Line;
@@ -275,4 +305,57 @@ void ARVCar::Touch(FRVCarState& Me, const FRVCarSpec& A, const FRVMoment& Them, 
 	Closing=Resolve(Me,Self,Other.Forward*Them.V+Other.Left*Them.Lat,Hit,.5);
 	if(Closing>2.3 && Me.Cooldown<=0)
 		RVDrive::Crash(Me,Closing,-(Hit.Normal|Self.Left),(Other.Centre-Self.Centre)|Self.Forward);
+}
+
+// The host owns physics and the finish clock for every computer driver.
+// Peers only draw and collide with the timestamped poses.
+void ARVCar::DriveRivals(double Seconds,float Dt)
+{
+	TArray<FRVMoment> AIFrames;
+	const auto Eye=(ChaseCamera->IsActive()?ChaseCamera:CockpitCamera)->GetComponentLocation();
+	for(auto& F:Field)
+	{
+		if(F.Id<FRVLink::Most) continue;
+		auto& AI=OnlineAI[F.Id-FRVLink::Most];
+		auto& Q=AI.State;
+		auto& Mind=AI.Mind;
+		if(Seconds>=GoAt && !Q.bFinished)
+		{
+			Mind.Room=99;
+			Mind.Lane=RV::Follow(Mind.Lane,1.72,.42,Dt);
+			auto Avoid=[&](const FRVMoment& Pose,const FRVCarSpec& Size)
+			{
+				const double Gap=Pose.S-Q.S;
+				if(Gap>30 || Gap<-10) return;
+				const auto Centre=FRVTrack::Get().At(Pose.S);
+				const double A=FRVTrack::Get().Angle(Pose.S);
+				const double Side=(Pose.X-Centre.X)*FMath::Cos(A)-(Pose.Z-Centre.Y)*FMath::Sin(A);
+				if(Gap>0 && Gap<24 && Pose.V<Q.V+2)
+				{
+					Mind.Lane=Side>0?-1.98:1.98;
+					if(FMath::Abs(Q.Side-Side)<1.85) Mind.Room=FMath::Min(Mind.Room,FMath::Max(2.,Pose.V+.6*(Gap-5.)));
+				}
+				double Closing=0;
+				Touch(Q,F.Car->Spec(),Pose,Size,Dt,Closing);
+			};
+			if(!MyTime) Avoid(Moment(P),Spec());
+			for(const auto& R:Field) if(R.Id!=F.Id && !R.bGone && !R.Time && R.At.T>0) Avoid(R.At,R.Car->Spec());
+			if(Traffic()) Traffic()->RaceGuide(Q,Mind,Link.RoadTime(Seconds),Link.Race,Link.RaceTraffic);
+			RVHazards::Guide(Q.S,Q.V,F.Car->Spec().Width,Mind.Lane,Mind.Room);
+			Q.Wet=FMath::Max(World.IsValid()?World->Wetness():0.,RVHazards::Feel(Q,AI.Pit,Dt).Wet*.85);
+			AI.Acc=FMath::Min(.1,AI.Acc+Dt);
+			while(AI.Acc>=1./120 && !Q.bFinished)
+			{
+				RVDrive::Step(Q,RVDrive::Bot(Mind,Q,1./120),1./120);
+				AI.Acc-=1./120;
+			}
+			AI.Still=FMath::Abs(Q.V)<1 ? AI.Still+Dt:0;
+			if(Q.bFinished){ F.Time=Seconds-GoAt; if(!MyTime) Message(F.Name+TEXT(" has finished")); }
+			else if(AI.Still>4) { Q=RVDrive::Start(FMath::Max(0.,Q.S-6),Q.Car,Q.Tune); AI.Still=0; }
+		}
+		F.At=Moment(Q); F.At.T=Seconds; F.At.Finished=float(F.Time);
+		F.Car->Show(F.At,Dt,World.Get(),Eye);
+		AIFrames.Add(F.At);
+	}
+	Link.BroadcastAI(Seconds,AIFrames);
 }

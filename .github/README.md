@@ -30,7 +30,7 @@ Windows may say it does not know the program, because the game is not signed: ch
 - Engine swaps, gear ratios, differential and wheel alignment, and a vinyl editor for your own designs
 - Town sprints through traffic against one or three rivals, from one town to the next, time trial, drift attack and clean sprint, with every car and part available from the start
 - Ghat Legends: twelve rivals to beat, each with a special part to win
-- Races with friends, two to six players, over the internet or on the same Wi-Fi
+- Races with friends, two to six players, over the internet or on the same Wi-Fi, with shared traffic and up to two computer drivers
 - Practice, ghost of your best drive, sector times, drift zones, speed traps and replays
 - Monsoon rain, fog, lightning, traffic, and landslides, fallen trees and cows on the road
 - Seven radio stations with music the game makes itself
@@ -51,7 +51,7 @@ Windows may say it does not know the program, because the game is not signed: ch
 | [ / ] | GPS to another stop |
 | F6 | Map |
 | J | Race a challenger in a town |
-| O | One or three rivals |
+| O | Number of rivals |
 | Esc | Pause |
 
 A gamepad works too. All keys, racing with friends and the settings are explained in [READ ME FIRST](../Unreal/READ%20ME%20FIRST.txt).

@@ -81,8 +81,12 @@ public:
 	FString NameOf(int32 Id) const;
 	int32 Me() const { return MyId; }
 	// The race the host called: its number, when it starts on this clock, the sky, the hazards, and the grid.
+	int32 Density=2, Requested=2, RaceAI=0, RaceTraffic=0;
+	double RoadTime(double Now) const;
+	void BroadcastAI(double Now,const TArray<FRVMoment>& Positions);
+	FMate Rivals[2];
 	int32 Race = 0, RaceTime = 1, RaceSky = 0, RaceHazards = 0;
-	double RaceAt = 0;
+	double RaceAt = 0, HostStart=0, LastAI=0;
 	TArray<int32> Grid;
 	// A friend's car is shown a moment ago, smoothed between messages, so late ones do not make it jump.
 	double Lag(int32 Id) const { return IsHost() || Id == 0 ? .11 : .16; }

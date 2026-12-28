@@ -9,11 +9,11 @@
 namespace
 {
 	constexpr uint16 Magic = 0x5652; // "RV"
-	constexpr uint8 Version = 7;
+	constexpr uint8 Version = 8;
 	constexpr uint16 FirstPort = 7787;
 	constexpr uint8 Nobody = 255;
 	constexpr double Patience = 10; // seconds of silence before somebody counts as gone
-	enum : uint8 { Find, Hello, State, Probe, Reply, Start, Bye, Full };
+	enum : uint8 { Find, Hello, State, Probe, Reply, Start, Bye, Full, Robots };
 	const TCHAR* Letters = TEXT("ABCDEFGHJKLMNPQRSTUVWXYZ23456789"); // no I, O, 0 or 1
 
 	// Everything that arrives is treated as if a stranger wrote it: each read checks the length.
@@ -252,7 +252,7 @@ TArray<uint8> FRVLink::Greeting(int32 Who, int32 You, const FRVCard& Card) const
 	FWriter W(Hello, Token, MyKey);
 	uint8 Here = 1;
 	for (const FMate& M : Mates) Here |= uint8(1 << M.Id);
-	W.Put(uint8(Who)); W.Put(uint8(You)); W.Put(Here);
+	W.Put(uint8(Who)); W.Put(uint8(You)); W.Put(Here); W.Put(uint8(Requested)); W.Put(uint8(Density));
 	W.Put(uint8(Card.bReady));
 	W.Put(uint8(Card.Road));
 	W.Words(Card.Name); W.Words(Card.Car); W.Words(Card.Build.Plate);
@@ -288,7 +288,7 @@ FString FRVLink::Check()
 			if (C.Build.Vinyl[k].Shape == 0) C.Build.Vinyl[k] = FRVVinyl(); else C.Build.Vinyl[k].Words = TEXT("GHAT KING 21");
 		}
 		const TArray<uint8> B = L.Greeting(0, 1, C);
-		constexpr int32 Head = 11; // the fixed start of a greeting: mark, version, kind, two keys, who, you, here
+		constexpr int32 Head = 13; // the fixed start of a greeting: mark, version, kind, two keys, who, you, here
 		if (B.Num() > 1200) return FString::Printf(TEXT("%d bytes is too long"), B.Num());
 		FRVCard Got; uint32 Sum = 0, Again = 0;
 		FReader Q{B.GetData() + Head, B.Num() - Head};
@@ -365,7 +365,7 @@ void FRVLink::Tick(double Now, const FRVCard& Mine, bool bOpen)
 		NextGo = Now + .1;
 		FWriter W(Start, Token, MyKey);
 		W.Put(Race); W.Put(float(RaceAt - Now)); W.Put(uint8(RaceTime)); W.Put(uint8(RaceSky)); W.Put(uint8(RaceHazards));
-		W.Put(uint8(Grid.Num()));
+		W.Put(uint8(RaceAI)); W.Put(uint8(RaceTraffic)); W.Put(RaceAt); W.Put(uint8(Grid.Num()));
 		for (const int32 Id : Grid) W.Put(uint8(Id));
 		for (const FMate& M : Mates) SendTo(M.Place, W.B);
 	}
@@ -466,12 +466,14 @@ void FRVLink::Read(double Now, const FPlace& From, const uint8* Data, int32 Num)
 	case Hello:
 	{
 		const uint8 About = R.Get<uint8>(), You = R.Get<uint8>(), Here = R.Get<uint8>();
+		const uint8 Wanted=R.Get<uint8>(), Flow=R.Get<uint8>();
 		FRVCard C;
 		uint32 Sum = 0;
 		if (!ReadCard(R, C, Sum)) return;
 		if (!IsHost())
 		{
 			if (About >= Most || About == MyId || You != MyId) return;
+			if(About==0){ Requested=FMath::Min<int32>(2,Wanted); Density=FMath::Min<int32>(3,Flow); }
 			if (!(Here >> MyId & 1)) { Close(); bLost = true; return; }
 			for (int32 i = Mates.Num() - 1; i >= 0; --i) if (!(Here >> Mates[i].Id & 1)) { Said.Add(NameOf(Mates[i].Id) + TEXT(" has left")); Mates.RemoveAt(i); }
 			if (!(Here >> About & 1)) return;
@@ -499,13 +501,29 @@ void FRVLink::Read(double Now, const FPlace& From, const uint8* Data, int32 Num)
 	{
 		const int32 Id = R.Get<int32>();
 		const float Wait = R.Real(0, 30);
-		const uint8 Time = R.Get<uint8>(), Sky = R.Get<uint8>(), Set = R.Get<uint8>(), Count = R.Get<uint8>();
+		const uint8 Time = R.Get<uint8>(), Sky = R.Get<uint8>(), Set = R.Get<uint8>(), AI=R.Get<uint8>(), Flow=R.Get<uint8>();
+		const double Epoch=R.Get<double>();
+		const uint8 Count = R.Get<uint8>();
 		TArray<int32> Row;
 		for (int32 i = 0; i < Count && i < Most; ++i) { const uint8 V = R.Get<uint8>(); if (V < Most) Row.AddUnique(V); }
-		if (R.bBad || IsHost() || Id == Race || !Row.Contains(MyId)) return;
+		if (R.bBad || IsHost() || Id<=Race || !FMath::IsFinite(Epoch) || Count>Most || AI>2 || Flow>3 || Count+AI>Most || !Row.Contains(MyId)) return;
 		Race = Id; RaceAt = Now + FMath::Max(0.0, Wait - Who->Trip / 2); RaceTime = FMath::Min<int32>(Time, 5); RaceSky = FMath::Min<int32>(Sky, 4); RaceHazards = FMath::Min<int32>(Set, 2);
-		Grid = Row;
+		Grid = Row; HostStart=Epoch; RaceAI=AI; RaceTraffic=Flow; for(auto& B:Rivals) B=FMate{};
 		for (FMate& M : Mates) M.Past.Reset();
+		break;
+	}
+	case Robots:
+	{
+		if(IsHost() || Who->Id!=0 || R.Get<int32>()!=Race || Race<=0) return;
+		FRVMoment Frame[2];
+		for(int32 I=0;I<RaceAI;++I) if(!ReadMoment(R,Frame[I])) return;
+		for(int32 I=0;I<RaceAI;++I)
+		{
+			auto& B=Rivals[I];
+			if(B.Past.Num() && Frame[I].T<=B.Past.Last().T) continue;
+			B.Past.Add(Frame[I]); B.StateAt=Now;
+			if(B.Past.Num()>24) B.Past.RemoveAt(0);
+		}
 		break;
 	}
 	case State:
@@ -555,12 +573,12 @@ void FRVLink::Go(double Now, double Wait, int32 Time, int32 Sky, int32 Hazards)
 	Race = FMath::Max(1, Race + 1); RaceAt = Now + Wait; RaceTime = Time; RaceSky = Sky; RaceHazards = Hazards; NextGo = 0;
 	Grid = {0};
 	for (FMate& M : Mates) { Grid.Add(M.Id); M.Past.Reset(); }
-	Grid.Sort();
+	Grid.Sort(); RaceAI=FMath::Min(Requested,Most-Grid.Num()); RaceTraffic=Density; HostStart=RaceAt; LastAI=0;
 }
 
 bool FRVLink::Sample(double Now, int32 Id, FRVMoment& Out) const
 {
-	const FMate* Who = Find(Id);
+	const FMate* Who = Id>=Most && Id<Most+RaceAI ? &Rivals[Id-Most] : Find(Id);
 	const FMate* Clock = IsHost() ? Who : Find(0); // what is passed on carries the host's time
 	if (!Who || !Clock || Who->Past.Num() == 0) return false;
 	const TArray<FRVMoment>& Past = Who->Past;
@@ -586,4 +604,21 @@ bool FRVLink::Sample(double Now, int32 Id, FRVMoment& Out) const
 		Out.*F = FMath::Lerp(A.*F, Out.*F, K);
 	Out.A = A.A + float(RV::Wrap(Out.A - A.A)) * K;
 	return true;
+}
+
+void FRVLink::BroadcastAI(double Now,const TArray<FRVMoment>& Positions)
+{
+	if(!IsHost() || !RaceAI || Positions.Num()!=RaceAI || Now-LastAI<1./30) return;
+	LastAI=Now;
+	FWriter W(Robots,Token,MyKey);
+	W.Put(Race);
+	for(auto Pose:Positions){Pose.T=Now;WriteMoment(W,Pose);}
+	for(const auto& PeerCar:Mates) SendTo(PeerCar.Place,W.B);
+}
+
+double FRVLink::RoadTime(double Now) const
+{
+	const auto* HostPeer=Find(0);
+	const double Offset=HostPeer && HostPeer->BestTrip<3 ? HostPeer->Ahead : HostStart-RaceAt;
+	return FMath::Max(0.,IsHost()?Now-RaceAt:Now+Offset-HostStart);
 }

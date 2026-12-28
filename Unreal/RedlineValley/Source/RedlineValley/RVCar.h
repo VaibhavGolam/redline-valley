@@ -369,6 +369,10 @@ private:
 	FRVCarState P;
 	FRVCarModel Model;
 	FRVDriver Hands;
+	FVector SpringAngle=FVector::ZeroVector, SpringRate=FVector::ZeroVector;
+	struct FGridAI { FRVCarState State; RVDrive::FBot Mind; double Acc=0, Still=0, Pit=0; };
+	FGridAI OnlineAI[2];
+	void DriveRivals(double Seconds,float Dt);
 	FRVFigure Person;
 	UPROPERTY() TArray<TObjectPtr<UObject>> PersonKept;
 	void DressDriver();

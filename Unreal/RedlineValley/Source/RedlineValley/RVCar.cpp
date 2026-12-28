@@ -89,11 +89,11 @@ ARVCar::ARVCar()
 	for (const TCHAR* Name : {TEXT("lid"), TEXT("rimOut"), TEXT("well"), TEXT("stand")}) Moving.Add(Name, Part(Name, Shell));
 	Moving[TEXT("stand")]->SetupAttachment(Root);
 	Moving.Add(TEXT("lining"), Part(TEXT("lining"), Moving[TEXT("lid")]));
-	for (const TCHAR* Name : {TEXT("stick"), TEXT("handbrake"), TEXT("pedal0"), TEXT("pedal1"), TEXT("pedal2"), TEXT("boost")}) Moving.Add(Name, Part(Name, Cabin));
+	for (const TCHAR* Name : {TEXT("stick"), TEXT("handbrake"), TEXT("pedal0"), TEXT("pedal1"), TEXT("pedal2"), TEXT("mascot"), TEXT("boost")}) Moving.Add(Name, Part(Name, Cabin));
 	for (const TCHAR* Name : {TEXT("motor"), TEXT("blower"), TEXT("rotor"), TEXT("rotor2")}) Moving.Add(Name, Part(Name, Moving[TEXT("well")]));
 	Moving.Add(TEXT("gearbox"), Part(TEXT("gearbox"), Moving[TEXT("stand")]));
 	for (const TCHAR* Name : {TEXT("strut"), TEXT("strut2")}) Moving.Add(Name, Part(Name, Root));
-	for (const TCHAR* Name : {TEXT("rimOut"), TEXT("stick"), TEXT("handbrake"), TEXT("pedal0"), TEXT("pedal1"), TEXT("pedal2"), TEXT("boost")}) Moving[Name]->SetCastShadow(false);
+	for (const TCHAR* Name : {TEXT("rimOut"), TEXT("stick"), TEXT("handbrake"), TEXT("pedal0"), TEXT("pedal1"), TEXT("pedal2"), TEXT("mascot"), TEXT("boost")}) Moving[Name]->SetCastShadow(false);
 	Spray = Part(TEXT("Spray"), Root);
 	Screenwash = Part(TEXT("Screenwash"), Cabin);
 	for (int32 i = 0; i < 2; ++i) Wipers.Add(Part(i ? TEXT("Wiper1") : TEXT("Wiper0"), Screenwash));
@@ -189,12 +189,13 @@ void ARVCar::UpdateTraffic(float Dt)
 	const bool bTitle = OnTitle();
 	Now.Eye = (ChaseCamera->IsActive() ? ChaseCamera : CockpitCamera)->GetComponentLocation();
 	Now.Drive = Drives;
-	Now.Amount = (Racing() && Foe<0) ? 0 : TestTraffic >= 0 ? TestTraffic : Option(RVOpt::Traffic);
+	Now.Amount = (Racing() && Foe<0) ? Link.RaceTraffic : TestTraffic >= 0 ? TestTraffic : Option(RVOpt::Traffic);
 	Now.Detail = Graphics;
 	Now.bOutside = Screen != ERVScreen::Garage && Screen != ERVScreen::Wardrobe;
 	Now.bMoving = Screen == ERVScreen::Driving || Screen == ERVScreen::Finished || bTitle;
 	Now.bOncomingOnly = bTitle;
 	Now.bSprint=Sprint.Active;
+	if(Racing() && Foe<0) { Now.SharedTime=Link.RoadTime(this->Now()); Now.SharedRace=Link.Race; }
 	Now.bSolid = Screen == ERVScreen::Driving && (!Sprint.Active || Sprint.Clock>=0) && (!Racing() || this->Now()>=GoAt);
 	T->Update(P, Spec(), Now, Dt);
 	double Hz; float Level;
@@ -831,7 +832,7 @@ void ARVCar::Message(const FString& Text)
 
 void ARVCar::StartDrive()
 {
-	StopSprint(); Sprint={}; LocalTown=LocalDriver=-1; if(Rival) Rival->SetActorHiddenInGame(true);
+	SpringAngle=SpringRate=FVector::ZeroVector; StopSprint(); Sprint={}; LocalTown=LocalDriver=-1; if(Rival) Rival->SetActorHiddenInGame(true);
 	GPS={}; NavTown=-1; NavSite=0;
 	SpeechAt=SpeechEnd=0; StreetWait=1; BellTime=8;
 	if(FRVTrack::Get().Town>0 && CityPCM.IsEmpty()) FFileHelper::LoadFileToArray(CityPCM,*(FPaths::ProjectContentDir()/TEXT("Data/city.pcm")));
@@ -1274,6 +1275,21 @@ void ARVCar::UpdateVisuals(float Dt)
 	if (!bGarage && !bWardrobe) Person.Pose(Hands.PoseIn(bInside ? Model.Inside : Model.Outside));
 	NeedleSpeed->SetRelativeTransform(Turned(Model.NeedleAt[0], -2.35 - FMath::Min(1.0, Kmh / 240) * 4.72));
 	NeedleRpm->SetRelativeTransform(Turned(Model.NeedleAt[1], -2.35 - FMath::Clamp(P.Rpm / 8000, 0.0, 1.0) * 4.72));
+	if(const FTransform* Mount=Model.Spots.Find(TEXT("mascot")))
+	{
+		const double Motion=FMath::Clamp(P.Yaw*P.V,-15.,15.);
+		const double Bounce=FMath::Sin(P.Travel*2.1)*FMath::Min(.26,FMath::Abs(P.V)*.01);
+		const FVector Target(FMath::Clamp(P.Pitch*115+P.Brake*13-P.Gas*5,-19.,19.),Motion*1.55, Bounce);
+		if(Screen==ERVScreen::Driving || bGarage)
+			for(double Left=FMath::Min(.1,double(Dt));Left>0;)
+			{
+				const double Step=FMath::Min(Left,1./120.);
+				SpringRate+=((Target-SpringAngle)*185.-SpringRate*7.5)*Step;
+				SpringAngle+=SpringRate*Step; Left-=Step;
+			}
+		const FRotator ToyTilt(FMath::Clamp(SpringAngle.X,-26.,26.),0,FMath::Clamp(SpringAngle.Y,-32.,32.));
+		Moving[TEXT("mascot")]->SetRelativeTransform(FTransform(ToyTilt,FVector(0,0,SpringAngle.Z))* *Mount);
+	}
 	if (const FTransform* At = Model.Spots.Find(TEXT("boost"))) Moving[TEXT("boost")]->SetRelativeTransform(Turned(*At, -2.35 - FMath::Clamp(P.Boost * .8, 0.0, 1.0) * 4.72));
 	const FString Gear = RVDrive::Label(P);
 	if (Gear != ShownGear && Model.Dial)
@@ -1580,7 +1596,7 @@ void ARVCar::LinkTests()
 		if (B->Race != B->Line.Race && B->Line.RaceAt > 0)
 		{
 			B->Race = B->Line.Race;
-			const FVector2D At = GridSpot(B->Line.Grid.Find(B->Line.Me()), B->Line.Grid.Num());
+			const FVector2D At = GridSpot(B->Line.Grid.Find(B->Line.Me())+B->Line.RaceAI, B->Line.Grid.Num()+B->Line.RaceAI);
 			B->P = RVDrive::Start(StartS + At.X, FRVFleet::Get().Find(B->Card.Car), FRVTune(B->Card.Build));
 			B->P.X -= (2.15 - At.Y) * FMath::Cos(B->P.A); B->P.Z += (2.15 - At.Y) * FMath::Sin(B->P.A);
 			B->Mind.Lane = At.Y > 0 ? 1.7 : -1.7;
@@ -1627,6 +1643,20 @@ void ARVCar::LinkTests()
 		Snap(1, Link.Waited(Now()) > 4);
 		Snap(2, UpAt > 0 && Now() - UpAt > 1);
 		const double Since = Racing() ? Now() - GoAt : -99;
+		if(FParse::Param(FCommandLine::Get(),TEXT("rvpair")))
+		{
+			static double SampleAt=-1;
+			if(Since>SampleAt && Racing() && Traffic())
+			{
+				SampleAt=Since+.35;
+				TArray<ARVTraffic::FMovingBody> NearbyCars; Traffic()->Nearby(NearbyCars);
+				FString Row=FString::Printf(TEXT("%.3f %d %d %d"),Link.RoadTime(Now()),Link.RaceTraffic,Link.RaceAI,NearbyCars.Num());
+				for(const auto& R:Field) if(R.Id>=FRVLink::Most) Row+=FString::Printf(TEXT(" %.2f"),R.At.S);
+				for(const auto& Q:NearbyCars) Row+=FString::Printf(TEXT(" %.1f,%.1f"),Q.X,Q.Z);
+				FFileHelper::SaveStringToFile(Row+TEXT("\n"),*(Folder/TEXT("sync.txt")),FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&IFileManager::Get(),FILEWRITE_Append);
+			}
+			if(Since>22 || RunTime>100) { UKismetSystemLibrary::QuitGame(this,Cast<APlayerController>(GetController()),EQuitPreference::Quit,false); return; }
+		}
 		Snap(3, Since > -1.6); Snap(4, Since > 2.5); Snap(5, Since > 6); Snap(6, Since > 12); Snap(7, Since > 20);
 		if (bEnd && DoneAt <= 0) DoneAt = Now();
 		Snap(8, DoneAt > 0 && Now() - DoneAt > 1.5);

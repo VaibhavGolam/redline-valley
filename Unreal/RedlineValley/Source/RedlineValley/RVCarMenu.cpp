@@ -663,6 +663,8 @@ void ARVCar::HandleKeys(APlayerController* PC)
 	}
 	ApplyScreen();
 	MouseKeys(PC);
+	if(Screen==ERVScreen::Lobby && Link.IsHost() && !bTyping && Hit(EKeys::O))
+	{ Link.Requested=(Link.Requested+1)%3; bReady=false; return; }
 	if(Hit(EKeys::O) && ((Screen==ERVScreen::Roads && bSprintPicker) ||
 		(Screen==ERVScreen::Driving && Roaming() && !Sprint.Active && Sprint.Result<=0 && LocalTown>=0)))
 	{ Opponents=4-Opponents; return; }

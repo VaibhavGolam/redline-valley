@@ -618,7 +618,16 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 	AmountSeen = Now.Amount;
 
 	const double Way = P.A - T.Angle(P.S), PlayerV = P.V * FMath::Cos(Way) - P.Lat * FMath::Sin(Way);
-	if (bRun)
+	if(Now.SharedTime>=0)
+	{
+		// The same slot recurs every Span metres. Wrap outside the visible
+		// range, so cars stay synchronized even when racers are kilometres apart.
+		for(auto& F:Fleet)
+		{
+			RacePose(F,Here,Now.SharedTime,Now.SharedRace);
+		}
+	}
+	else if (bRun)
 	{
 		Decide -= Dt; HornWait -= Dt;
 		if (Decide <= 0) { Plan(P, Car, PlayerV); Decide = .16; }
@@ -803,4 +812,51 @@ void ARVTraffic::Nearby(TArray<FMovingBody>& Out) const
 {
 	for(const auto* Group:{&Fleet,&Local}) for(const auto& F:*Group)
 		if(F.bOn && F.Root->IsVisible()) Out.Add({F.X,F.Z,F.A,F.V,Kinds[F.Kind].Wide,Kinds[F.Kind].Long});
+}
+
+void ARVTraffic::RacePose(FMover& F,double Centre,double Seconds,int32 Heat) const
+{
+	const double Cruise=F.Dir==1?11.7:13.2;
+	const double Phase=Seconds*.19+F.Dir*Heat;
+	// Small differences in pace stay bounded so lane order can't invert.
+	const double Beat=.31*Seconds+F.Order*1.9;
+	const double Shift=Seconds*Cruise+6*(FMath::Sin(Phase)-FMath::Sin(F.Dir*double(Heat)))+7*FMath::Sin(Beat);
+	const double Station=(FMath::Abs(F.Start)<62 ? (F.Start<0?-62.:62.) : F.Start)+Shift*F.Dir;
+	F.S=Station+Span*FMath::RoundToDouble((Centre-Station)/Span);
+	F.Lane=F.Home; F.Turn=0; F.bPass=false; F.bBraking=false;
+	F.V=Cruise+1.14*FMath::Cos(Phase)+2.17*FMath::Cos(Beat); F.bBraking=FMath::Sin(Beat)>.85;
+	F.Spin=FMath::Fmod(Shift/Kinds[F.Kind].Radius,UE_TWO_PI);
+}
+
+void ARVTraffic::RaceGuide(FRVCarState& Driver,RVDrive::FBot& Mind,double Seconds,int32 Heat,int32 Amount) const
+{
+	static constexpr int32 Per[]={0,4,8,13};
+	const auto& T=FRVTrack::Get();
+	const auto& Car=RVDrive::Spec(Driver);
+	bool Oncoming=false, Slower=false;
+	double Cap=99;
+	for(const auto& Original:Fleet)
+	{
+		if(Original.Order>=Per[Amount]) continue;
+		FMover F; F.Kind=Original.Kind; F.Order=Original.Order; F.Start=Original.Start; F.Home=Original.Home; F.Dir=Original.Dir;
+		RacePose(F,Driver.S,Seconds,Heat);
+		const double D=F.S-Driver.S;
+		if(D<-12 || D>135 || F.S<0 || F.S>T.Length()) continue;
+		const auto& K=Kinds[F.Kind];
+		if(F.Dir<0 && D>-7 && D<(Driver.V+F.V)*2.3+10) Oncoming=true;
+		if(F.Dir>0 && D>-9 && D<12+FMath::Max(0.,Driver.V-F.V)*1.7)
+		{
+			Slower=true;
+			if(D>0) Cap=FMath::Min(Cap,F.V+FMath::Max(0.,D-Car.Length-K.Long-5)*.5);
+		}
+		if(FMath::Abs(D)>12) continue;
+		const auto C=T.At(F.S);
+		const double A=T.Angle(F.S);
+		const RVContact::FBody Self(Driver.X,Driver.Z,Driver.A,Car.Width,Car.Length),
+			Civil(C.X+F.Lane*FMath::Cos(A),C.Y-F.Lane*FMath::Sin(A),A,K.Wide,K.Long);
+		RVContact::FHit Hit;
+		if(RVContact::Overlap(Self,Civil,Hit)) RVContact::Resolve(Driver,Self,Civil.Forward*(F.V*F.Dir),Hit,1.);
+	}
+	if(Oncoming){Mind.Lane=1.95; Mind.Room=FMath::Min(Mind.Room,Cap);}
+	else if(Slower) Mind.Lane=-1.82;
 }
