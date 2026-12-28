@@ -36,7 +36,7 @@ public:
 		bool bMoving = true;   // not in a menu that stops the road
 		bool bOutside = true;  // not in the garage
 		bool bOncomingOnly = false; // the title screen's car stands in the other lane
-		bool bSolid = true;
+		bool bSolid = true, bSprint=false;
 	};
 	// Drives everyone on and lets the player's car touch them.
 	void Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now, float Dt);
@@ -46,6 +46,8 @@ public:
 	float PassNoise = 0, PassTone = 0; // the nearest vehicle going by: loudness, and 0 small .. 1 lorry
 	void Dots(TArray<FVector2D>& Out) const;
 	int32 Count() const;
+	struct FMovingBody { double X,Z,A,V,W,L; };
+	void Nearby(TArray<FMovingBody>& Out) const;
 
 private:
 	enum class ECoat : uint8 { Paint, Glass, Surface, Picture, Brake, Head, Glow, Shade, Plaster, Laterite, Tile, Tin, Concrete, Window };

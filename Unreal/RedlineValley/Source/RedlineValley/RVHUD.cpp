@@ -458,7 +458,7 @@ void ARVHUD::DrawTitle()
 	Text((Car->bRacePicker ? FString(TEXT("RACES  /  ")) : FString()) + FString(G.Name) + TEXT("  \u00B7  ") + Here.Way(), X + 30, Y, 27, Cream, EFace::Heavy, EAlign::Left, true);
 	Text(FString::Printf(TEXT("%.2f km   \u00B7   %d m to %d m"), G.Km, FMath::RoundToInt32(Here.Height(0)), FMath::RoundToInt32(Here.Height(Here.Length()))) + (Best > 0 ? TEXT("   \u00B7   best ") + Fmt(Best) : FString()), X + 30, Y + 34, 18, Gold, EFace::Bold, EAlign::Left, true);
 	List(X, Y + 72, Wide, Car->MenuRows().Num() > 10 ? 47 : 51, true);
-	static const FString Version = TEXT("0.19.0");
+	static const FString Version = TEXT("0.20.0");
 	Text(TEXT("V") + Version + TEXT("   /   GHAT RACING"),W()-46,72,16,Dim,EFace::Heavy,EAlign::Right,true);
 	Coins(W() - 40, 104);
 
@@ -648,9 +648,9 @@ void ARVHUD::DrawMap()
 		if (F.Size() > R - 12) continue;
 		DrawWarning(CX + F.X, CY + F.Y, 22, Gold);
 	}
-	if(Car->Sprint.Active)
+	if(Car->Sprint.Active) for(int32 Slot=0;Slot<Car->Opponents;++Slot)
 	{
-		const auto& Duel=Car->Sprint;
+		const auto& Duel=Car->Runner(Slot); if(Duel.OpponentTime) continue;
 		const auto F=On(T.At(Duel.Route.At(Duel.Distance)));
 		if(F.Size()<R-10)
 		{
@@ -701,17 +701,18 @@ void ARVHUD::DrawDriving()
 		if(Race.Active)
 		{
 			const double Done=Race.Route.Progress(P.S);
-			const double Gap=Done-Race.Distance;
-			const FString Who=RVSprint::Driver(Race.Driver).Name;
+			const auto& Leader=Car->Runner(Car->FrontRunner);
+			const double Gap=Done-Leader.Distance;
+			const FString Who=RVSprint::Driver(Leader.Driver).Name;
 			Rounded(Centre-245,27,490,101,Ink);
-			Text(Who,Centre-224,38,25,Cream,EFace::Heavy);
+			Text(FString::Printf(TEXT("P%d/%d    %s"),Car->SprintPlace,Car->Opponents+1,*Who),Centre-224,38,25,Cream,EFace::Heavy);
 			Text(Fmt(FMath::Max(0.,Race.Clock)),Centre+224,38,25,Gold,EFace::Heavy,EAlign::Right);
 			const bool Wrong=FMath::Cos(P.A-T.Angle(P.S))*Race.Route.Sign<-.35;
-			Text(Wrong ? FString(TEXT("WRONG WAY")) : Race.OpponentTime>0 ? Who+TEXT(" finished") : FString::Printf(TEXT("%s   /   %.0f m"), Gap>=0?TEXT("P1   Ahead"):TEXT("P2   Behind"),FMath::Abs(Gap)),Centre-224,75,20,Wrong?Red:Cream,EFace::Bold);
+			Text(Wrong ? FString(TEXT("WRONG WAY")) : Car->WinningTime>0 ? FString(TEXT("Leader finished")) : FString::Printf(TEXT("%s   /   %.0f m"), Gap>=0?TEXT("Ahead"):TEXT("Behind"),FMath::Abs(Gap)),Centre-224,75,20,Wrong?Red:Cream,EFace::Bold);
 			Text(FString::Printf(TEXT("%.1f km left"),FMath::Max(0.,Race.Route.Length-Done)/1000),Centre+224,75,20,Cream,EFace::Bold,EAlign::Right);
 			Fill(Centre-222,108,444,5,Dim);
 			Fill(Centre-222,108,444*FMath::Clamp(Done/Race.Route.Length,0.,1.),5,Gold);
-			Fill(Centre-222+444*Race.Distance/Race.Route.Length,103,5,15,Red);
+			for(int32 Slot=0;Slot<Car->Opponents;++Slot) Fill(Centre-222+444*Car->Runner(Slot).Distance/Race.Route.Length,103,5,15,Red);
 			if(Race.Clock<.8)
 			{
 				Rounded(Centre-86,H()*.31,172,118,Ink);
@@ -734,8 +735,8 @@ void ARVHUD::DrawDriving()
 		else if(Race.Result>0)
 		{
 			Rounded(Centre-306,32,612,144,Ink);
-			Text(Race.Won?TEXT("VICTORY"):TEXT("SECOND PLACE"),Centre,39,40,Race.Won?Gold:Cream,EFace::Heavy,EAlign::Centre);
-			Text(Fmt(Race.Time)+TEXT("   /   ")+Race.Route.Destination+(!Race.Won ? FString::Printf(TEXT("   /   +%.2f s"),Race.Time-Race.OpponentTime) : FString(Race.Record?TEXT("   /   Personal best"):TEXT(""))),Centre,96,23,Cream,EFace::Bold,EAlign::Centre);
+			Text(Race.Won?TEXT("VICTORY"):Car->SprintPlace==2?TEXT("SECOND PLACE"):Car->SprintPlace==3?TEXT("THIRD PLACE"):TEXT("FOURTH PLACE"),Centre,39,40,Race.Won?Gold:Cream,EFace::Heavy,EAlign::Centre);
+			Text(Fmt(Race.Time)+TEXT("   /   ")+Race.Route.Destination+(!Race.Won ? FString::Printf(TEXT("   /   +%.2f s"),Race.Time-Car->WinningTime) : FString(Race.Record?TEXT("   /   Personal best"):TEXT(""))),Centre,96,23,Cream,EFace::Bold,EAlign::Centre);
 			Text(TEXT("J   Rematch      /      Keep driving for free roam"),Centre,136,18,Gold,EFace::Bold,EAlign::Centre);
 		}
 		else if(Car->LocalTown>=0 && Car->LocalDriver>=0)
@@ -747,7 +748,7 @@ void ARVHUD::DrawDriving()
 			Fill(W()-456,120,5,92,Red);
 			Text(FString(Driver.Name)+TEXT("   /   ")+Driver.Style,W()-434,120,20,Gold,EFace::Heavy);
 			Text(Run.Destination+FString::Printf(TEXT("   %.1f km"),Run.Length/1000),W()-434,151,24,Cream,EFace::Heavy);
-			Text(TEXT("J  Challenge     K  Rival     L  Route"),W()-434,190,18,Cream,EFace::Bold);
+			Text(FString::Printf(TEXT("J  Race    K  Rival    L  Route    O  %d AI"),Car->Opponents),W()-434,190,18,Cream,EFace::Bold);
 		}
 	}
 	if(bRoam && Car->GPS.Active())
@@ -1182,7 +1183,7 @@ void ARVHUD::DrawRoads()
 	Rounded(PX, PY, PW, PH, FLinearColor(.006f, .008f, .014f, .8f));
 	Text(G.Name, PX + 34, PY + 22, 40, Cream, EFace::Heavy);
 	Text(G.Code, PX + PW - 34, PY + 36, 19, Gold, EFace::Bold, EAlign::Right);
-	Wrap(Car->bSprintPicker ? FString(Car->bWantDown?G.Top:G.Foot)+TEXT("   >   ")+Course.Destination+TEXT("     /     ")+RVSprint::Driver(Course.From).Name+TEXT("   -   ")+RVSprint::Driver(Course.From).Style : Car->bNetwork ? FString(Car->bWantDown ? G.Top : G.Foot) + TEXT("   >   ") + (Car->bWantDown ? G.Foot : G.Top) : FString(G.About), PX + 36, PY + 76, PW - 70, 20, Dim);
+	Wrap(Car->bSprintPicker ? FString(Car->bWantDown?G.Top:G.Foot)+TEXT("   >   ")+Course.Destination+TEXT("     /     ")+RVSprint::Driver(Course.From).Name+FString::Printf(TEXT("   /   O   %d rival%s"),Car->Opponents,Car->Opponents==1?TEXT(""):TEXT("s")) : Car->bNetwork ? FString(Car->bWantDown ? G.Top : G.Foot) + TEXT("   >   ") + (Car->bWantDown ? G.Foot : G.Top) : FString(G.About), PX + 36, PY + 76, PW - 70, 20, Dim);
 	if (Line.Num() > 2)
 	{
 		FVector2D Lo(1e9, 1e9), Hi(-1e9, -1e9);
@@ -1272,6 +1273,7 @@ void ARVHUD::DrawRoam()
 			const auto& St=Region.Streets()[K];
 			Trace(St.Base,St.Long,5,FLinearColor(.43f,.49f,.55f));
 		}
+		for(const auto& St:Region.Streets()) if(St.Access==Car->AtlasTown-1) Trace(St.Base,St.Long,5,Gold);
 		Trace(Hub.Centre-500,1000,8,Cream);
 		const auto& Trail=Car->GPS.Line;
 		for(int32 J=1;J<Trail.Num();++J) if((Trail[J]-Mid).Size()<510)

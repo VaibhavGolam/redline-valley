@@ -98,7 +98,11 @@ public:
 	void PanelDamage();
 	void StartSolo();
 	// Free roam: the town with no clock and no finish. Which place it began at, -1 when not roaming.
-	FRVSprint Sprint;
+	FRVSprint Sprint, Chasers[2];
+	FRVSprint& Runner(int32 I){return I ? Chasers[I-1] : Sprint;}
+	int32 Opponents=3, SprintPlace=1, FrontRunner=0;
+	double WinningTime=0;
+	void PackTick(float Dt);
 	bool bSprintPicker=false, bReturnTrip=false;
 	int32 LocalDriver=-1,LocalTown=-1,Dressed=-1;
 	void StartSprint(int32 Road,bool Down,int32 Driver);

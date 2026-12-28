@@ -1,5 +1,7 @@
 #include "RVSprint.h"
 #include "RVCar.h"
+#include "RVContact.h"
+#include "RVTraffic.h"
 #include "RVLegends.h"
 #include "RVTrack.h"
 #include "RVRival.h"
@@ -75,7 +77,7 @@ void FRVSprint::Advance(double Dt,double Wet)
 	const auto& D=RVSprint::Driver(Driver);
 	const double Grip=D.Grip*(1-Wet*(Driver==2?.09:.28));
 	const double Decel=(Driver==0?9.:7.1)*(1-Wet*.19);
-	double Target=D.Top;
+	double Target=FMath::Min(D.Top,Limit);
 	for(double M=0;M<150;M+=8)
 	{
 		const double S=Route.At(Distance+M);
@@ -108,6 +110,21 @@ void ARVCar::StartSprint(int32 Road,bool Down,int32 Opponent)
 	Sprint=FRVSprint(); Sprint.Active=true; Sprint.Route=Course;
 	Sprint.Road=Road; Sprint.Down=Down; Sprint.Driver=Opponent;
 	FRVTrack::OpenStreets(false);
+	NeedRival();
+	WinningTime=0; FrontRunner=0; SprintPlace=1; Dressed=ShownLegend=-1;
+	P.Side=Course.Sign*2.15;
+	for(int32 I=0;I<Opponents;++I)
+	{
+		auto& R=Runner(I);
+		if(I) { R=Sprint; R.Driver=(Opponent+3*I)%8; R.Distance=7.5; }
+		R.Aim=R.Lane=I==1?2.15:-2.15;
+		auto* BotCar=Other(I);
+		const auto& D=RVSprint::Driver(R.Driver);
+		auto Card=RVLegends::Card(RVLegends::List()[D.Car]);
+		Card.Name=D.Name; Card.Build.Gift=0;
+		Card.Build.Plate=FString::Printf(TEXT("MH 07 RV %02d"),R.Driver+1);
+		BotCar->Wear(Card); BotCar->Guarded=nullptr; BotCar->bStanding=false; WornCard[I]=-1;
+	}
 	LocalTown=Course.From; LocalDriver=Opponent;
 	GPS.Set(Course.At(Course.Length),Course.Destination);
 	GPS.Update(P,0);
@@ -116,7 +133,7 @@ void ARVCar::StartSprint(int32 Road,bool Down,int32 Opponent)
 void ARVCar::StopSprint()
 {
 	if(!Sprint.Active) return;
-	Sprint.Active=false;
+	Sprint.Active=false; HideOthers();
 	FRVTrack::OpenStreets(true);
 	GPS={}; Acc=0;
 	if(Rival) Rival->SetActorHiddenInGame(true);
@@ -125,7 +142,9 @@ void ARVCar::StopSprint()
 void ARVCar::SprintFinish()
 {
 	Sprint.Time=Sprint.Clock;
-	Sprint.Won=Sprint.OpponentTime<=0 || Sprint.Time<Sprint.OpponentTime;
+	SprintPlace=1;
+	for(int32 I=0;I<Opponents;++I) if(Runner(I).OpponentTime>0 && Runner(I).OpponentTime<=Sprint.Time) ++SprintPlace;
+	Sprint.Won=SprintPlace==1;
 	double Best=Profile.Best(Sprint.Route.Key);
 	Sprint.Record=Best<=0 || Sprint.Time<Best;
 	if(Sprint.Record && !Tour.Num() && !bAuto) { Profile.SetBest(Sprint.Route.Key,Sprint.Time); Profile.Save(); }
@@ -139,19 +158,7 @@ void ARVCar::SprintTick(float Dt)
 	if(!Roaming() || !T.bRegion || Screen!=ERVScreen::Driving || Covered()) return;
 	double S=0,V=0,Side=0;
 	int32 Sign=1;
-	if(Sprint.Active)
-	{
-		const auto& Way=Sprint.Route;
-		Sprint.Clock+=Dt;
-		Sprint.Advance(Dt,P.Wet);
-		if(Sprint.OpponentTime>0) { if(Rival) Rival->SetActorHiddenInGame(true); return; }
-		S=Way.At(Sprint.Distance); Sign=Way.Sign; V=Sprint.Speed;
-		const double Gap=Sprint.Distance-Way.Progress(P.S);
-		const double Wanted=FMath::Abs(Gap)<13 ? (Gap<0 && P.Side*Sign<0 ? 1.85:-1.85) : 1.65;
-		Sprint.Lane=FMath::FInterpConstantTo(Sprint.Lane,Wanted,double(Dt),2.7);
-		Side=Sign*Sprint.Lane;
-	}
-	else
+	if(Sprint.Active) { PackTick(Dt); return; }
 	{
 		Sprint.Result=FMath::Max(0.,Sprint.Result-Dt);
 		const int32 Town=T.InTown(P.S)?T.District(P.S)+1:-1;
@@ -213,5 +220,158 @@ FString RVSprint::Verify()
 		Report+=FString::Printf(TEXT("%s %.1f m opponent %.2f %s\n"),*C.Key,C.Length,Run.OpponentTime,OK?TEXT("OK"):TEXT("FAIL"));
 	}
 	FRVTrack::OpenStreets(WasOpen);
+	using namespace RVContact;
+	FHit Hit;
+	const FBody Box(0,0,0,1,2);
+	const bool Miss=!Overlap(Box,FBody(2.7,3.6,-.785398,1,2),Hit);
+	FRVCarState TestCar;
+	TestCar.V=24;
+	const bool Touching=Overlap(Box,FBody(0,3.7,0,1,2),Hit);
+	const double Closing=Resolve(TestCar,Box,FVector2D(0,10),Hit,.5);
+	RVDrive::Crash(TestCar,1,1,1);
+	const double Tap=TestCar.Damage;
+	RVDrive::Crash(TestCar,Closing,1,1);
+	Report+=Miss && Touching && Tap==0 && TestCar.Damage>0 && TestCar.V>14 && TestCar.V<17 ? TEXT("contact OK\n"):TEXT("contact FAIL\n");
 	return Report+FString::Printf(TEXT("%d of 18 town sprints\n"),Good);
+}
+
+// Racing line decisions are in signed metres along the route. Contact is
+// resolved in world space, including the player's actual drift angle.
+void ARVCar::PackTick(float Dt)
+{
+	using namespace RVContact;
+	const auto& T=FRVTrack::Get();
+	const auto& Way=Sprint.Route;
+	const int32 Dir=Way.Sign;
+	const double Done=Way.Progress(P.S), Across=Dir*P.Side;
+	TArray<ARVTraffic::FMovingBody> Civilians;
+	if(Traffic()) Traffic()->Nearby(Civilians);
+	auto RunnerBody=[&](int32 I)
+	{
+		const auto& B=Runner(I);
+		const double S=Way.At(B.Distance), A=T.Angle(S)+(Dir<0?UE_DOUBLE_PI:0);
+		const auto C=T.At(S);
+		const auto& Model=Cars[I]->Spec();
+		return FBody(C.X+B.Lane*FMath::Cos(A),C.Y-B.Lane*FMath::Sin(A),A,Model.Width,Model.Length);
+	};
+	Sprint.Clock+=Dt;
+	const double ActiveDt=FMath::Clamp(Sprint.Clock,0.,double(Dt));
+	const int32 Steps=FMath::Max(1,FMath::CeilToInt(ActiveDt*60));
+	const double StepTime=ActiveDt/Steps;
+	for(int32 I=0;I<Opponents;++I)
+	{
+		auto& B=Runner(I);
+		if(B.OpponentTime>0 || ActiveDt<=0) continue;
+		auto CarBody=RunnerBody(I);
+		B.Hold-=ActiveDt; B.Defend-=ActiveDt;
+		const double Home=B.Lane>0?1.92:-1.92;
+		bool Clear=true,Pass=false;
+		B.Limit=100;
+		auto Observe=[&](double D,double Lane,double V,double Width,double Long)
+		{
+			const double Gap=D-Long-CarBody.L;
+			const double Gain=B.Speed-V;
+			if(FMath::Abs(Lane+Home)<Width+CarBody.W+.42 && D>-(8+FMath::Max(0.,-Gain)) && Gap<12+FMath::Max(0.,Gain)*1.9) Clear=false;
+			if(D<=0 || FMath::Abs(Lane-B.Lane)>Width+CarBody.W+.25) return;
+			if(Gap<9+FMath::Max(0.,Gain)*1.7 && (Gain>-.3 || V<4)) Pass=true;
+			if(Gap<5+FMath::Max(0.,Gain)*1.25) B.Limit=FMath::Min(B.Limit,FMath::Max(0.,V+(Gap-3)*.62));
+		};
+		const double PlayerSpeed=(CarBody.Forward|FVector2D(FMath::Sin(P.A),FMath::Cos(P.A)))*P.V;
+		Observe(Done-B.Distance,Across,PlayerSpeed,Spec().Width,Spec().Length);
+		for(int32 J=0;J<Opponents;++J) if(J!=I && !Runner(J).OpponentTime)
+			Observe(Runner(J).Distance-B.Distance,Runner(J).Lane,Runner(J).Speed,Cars[J]->Spec().Width,Cars[J]->Spec().Length);
+		for(const auto& F:Civilians)
+		{
+			const auto Delta=FVector2D(F.X,F.Z)-CarBody.Centre;
+			if(Delta.SizeSquared()>180*180) continue;
+			const FVector2D Front(FMath::Sin(F.A),FMath::Cos(F.A));
+			Observe(Delta|CarBody.Forward,B.Lane+(Delta|CarBody.Left),F.V*(Front|CarBody.Forward),F.W,F.L);
+		}
+		if(Clear && B.Hold<=0)
+		{
+			const double Lead=B.Distance-Done;
+			if(B.Defend<=0 && Lead>9 && Lead<24 && PlayerSpeed>B.Speed+.5 && Lead>(PlayerSpeed-B.Speed)*1.35+5 && Across*Home<0)
+			{ B.Aim=FMath::Clamp(Across,-2.7,2.7); B.Hold=1.8; B.Defend=5+B.Driver*.42; }
+			else if(Pass) { B.Aim=-Home; B.Hold=1.55; }
+			else if(Home<0 && (Lead<0 || Lead>25)) { B.Aim=1.92; B.Hold=1.4; }
+		}
+	}
+	for(int32 N=0;N<Steps && ActiveDt>0;++N)
+	{
+		for(int32 I=0;I<Opponents;++I)
+		{
+			auto& B=Runner(I);
+			if(B.OpponentTime>0) continue;
+			B.Rate=FMath::FInterpConstantTo(B.Rate,FMath::Clamp((B.Aim-B.Lane)*3.,-3.6,3.6),StepTime,10.);
+			B.Lane+=B.Rate*StepTime;
+			if(I) B.Clock=Sprint.Clock;
+			B.Advance(StepTime,P.Wet);
+			if(B.OpponentTime>0) B.OpponentTime-=(Steps-N-1)*StepTime;
+		}
+		auto Push=[&](int32 I,const FBody& CarBody,FVector2D Normal,double Depth,double Impulse)
+		{
+			auto& B=Runner(I);
+			const double Along=Normal|CarBody.Forward, Sideways=Normal|CarBody.Left;
+			B.Distance+=Along*Depth;
+			B.Lane=FMath::Clamp(B.Lane+Sideways*Depth,-3.48,3.48);
+			B.Speed=FMath::Clamp(B.Speed+Along*Impulse,0.,52.);
+			B.Rate=FMath::Clamp(B.Rate+Sideways*Impulse,-4.,4.);
+			if(FMath::Abs(Sideways)>.55) { B.Aim=Sideways>0?2.45:-2.45; B.Hold=.68; }
+		};
+		for(int32 I=0;I<Opponents;++I)
+		{
+			auto& B=Runner(I);
+			if(B.OpponentTime>0) continue;
+			auto A=RunnerBody(I);
+			FHit Hit;
+			if(FMath::Abs(Done-B.Distance)<10)
+			{
+				const FBody Self(P.X,P.Z,P.A,Spec().Width,Spec().Length);
+				if(Overlap(Self,A,Hit))
+				{
+					const double Closing=Resolve(P,Self,A.Forward*B.Speed+A.Left*B.Rate,Hit,.5);
+					Push(I,A,-Hit.Normal,FMath::Min(.55,Hit.Depth)*.5,Closing*.5);
+					if(Closing>2.2 && P.Cooldown<=0) RVDrive::Crash(P,Closing,-(Hit.Normal|Self.Left),(A.Centre-Self.Centre)|Self.Forward);
+					A=RunnerBody(I);
+				}
+			}
+			auto Bump=[&](const FBody& OtherBody,FVector2D Velocity,int32 J)
+			{
+				if(!Overlap(A,OtherBody,Hit)) return;
+				const double Share=J<0?1.:.5;
+				const double Force=FMath::Max(0.,(Velocity-A.Forward*B.Speed-A.Left*B.Rate)|Hit.Normal)*Share;
+				Push(I,A,Hit.Normal,Hit.Depth*Share,Force);
+				if(J>=0) Push(J,OtherBody,-Hit.Normal,Hit.Depth*Share,Force);
+				A=RunnerBody(I);
+			};
+			for(int32 J=0;J<I;++J) if(!Runner(J).OpponentTime)
+			{
+				const auto Q=RunnerBody(J);
+				Bump(Q,Q.Forward*Runner(J).Speed+Q.Left*Runner(J).Rate,J);
+			}
+			for(const auto& F:Civilians) if(FMath::Abs(F.X-A.Centre.X)<12 && FMath::Abs(F.Z-A.Centre.Y)<12)
+			{
+				const FBody Q(F.X,F.Z,F.A,F.W,F.L);
+				Bump(Q,Q.Forward*F.V,-1);
+			}
+		}
+	}
+	SprintPlace=1; FrontRunner=0;
+	for(int32 I=0;I<Opponents;++I)
+	{
+		const auto& B=Runner(I);
+		if(B.Distance>Done || B.OpponentTime>0) ++SprintPlace;
+		if(B.OpponentTime>0 && (!WinningTime || B.OpponentTime<WinningTime)) { WinningTime=B.OpponentTime; FrontRunner=I; }
+		if((WinningTime && B.OpponentTime==WinningTime) || (!WinningTime && B.Distance>Runner(FrontRunner).Distance)) FrontRunner=I;
+		if(B.OpponentTime || FMath::Abs(B.Distance-Done)>650) { Cars[I]->SetActorHiddenInGame(true); continue; }
+		const auto A=RunnerBody(I);
+		FRVMoment M{};
+		M.T=1; M.S=Way.At(B.Distance); M.X=A.Centre.X; M.Z=A.Centre.Y;
+		M.Y=T.Height(M.S); M.Slope=Dir*FMath::Atan(T.Grade(M.S)); M.A=FMath::Atan2(A.Forward.X,A.Forward.Y);
+		M.V=B.Speed; M.Gear=FMath::Clamp(int32(M.V/8)+1,1,5); M.Rpm=950+M.V*500/M.Gear;
+		M.Steer=FMath::Clamp(RV::Wrap(T.Angle(M.S+Dir*6)-T.Angle(M.S))*2.+B.Rate*.08,-1.,1.);
+		M.Brake=B.Limit<M.V || (M.V>15 && FMath::Abs(M.Steer)>.4) ? .7 : 0; M.Gas=M.Brake>0?0:.7;
+		Cars[I]->Show(M,Dt,World.Get(),(ChaseCamera->IsActive()?ChaseCamera:CockpitCamera)->GetComponentLocation());
+	}
+	PaintRivalPlates();
 }

@@ -24,5 +24,6 @@ struct FRVSprint
 	int32 Road=0,Driver=0;
 	RVSprint::FCourse Route{};
 	double Clock=-3.5,Distance=0,Speed=0,OpponentTime=0,Result=0,Time=0,Lane=-2.15;
+	double Aim=-2.15,Rate=0,Hold=0,Defend=0,Limit=100;
 	void Advance(double Dt,double Wet);
 };

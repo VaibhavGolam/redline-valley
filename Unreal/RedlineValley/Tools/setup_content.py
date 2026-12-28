@@ -349,10 +349,13 @@ float fallen=smoothstep(3.9,5.2,edge+(mid.r-.5)*1.6)*smoothstep(.5,.62,TEX(Noise
 c=lerp(c,TEX(Litter,xy,2.4).rgb*float3(.36,.36,.32),fallen*.7);r=lerp(r,.95,fallen);
 // Water lies in the wheel tracks and dips; the crown and the grit between stay merely damp.
 float low=big.g*.42+mid.g*.4+track*.3+(TEX(Noise,xy,2.3).r-.5)*.22;
-float pool=smoothstep(.62-.24*Wet,.8-.2*Wet,low)*smoothstep(.1,.6,Wet)*(1-fallen);
+// Shallow sheet flow collects in tyre channels and along both shoulders.
+float gutter=smoothstep(2.6,4.45,edge)*(1-dust);
+float pool=smoothstep(.64-.21*Wet,.72-.19*Wet,low+.11*gutter+.045*track)*smoothstep(.12,.72,Wet)*(1-fallen);
+float sheen=Wet*(.45+.55*pool)*(1-.52*dust);
 float film=Wet*(1-pool);
-c*=1-.5*Wet;c=lerp(c,c*.55,pool);
-r=lerp(r,lerp(.34,.2,rough.g),film*(1-.4*dust));r=lerp(r,.035,pool);
+c*=lerp(float3(1,1,1),float3(.32,.42,.52),Wet*(1-.52*paint));c*=1-.42*pool;
+r=lerp(r,lerp(.235,.105,rough.g),film*(1-.4*dust));r=lerp(r,.058,pool);
 float2 rn=0;
 [branch] if(Rain>.01){
  // Rings from drops, in three sizes of tile, only near the camera where they can be seen.
@@ -366,7 +369,9 @@ float2 rn=0;
  // Wind ruffles the wider pools.
  rn+=(float2(TEX(Noise,xy,1.7).r,TEX(Noise,yx,2.1).g)-.5)*.05*Rain;
 }
-OutN=normalize(N+float3(b.xy,0)*lerp(.75,.3,Wet)*(1-pool)+float3(rn,0)*lerp(.12,.42,pool));OutR=r;OutA=lerp(saturate(.25+rough.r*.85),1,pool);
+OutN=normalize(N+float3(b.xy,0)*lerp(.78,.18,Wet)*(1-.92*pool)+float3(rn,0)*lerp(.07,.19,pool));OutR=r;OutA=lerp(saturate(.25+rough.r*.85),1,pool);
+float grazing=pow(1-saturate(dot(normalize(-Rel),OutN)),4);
+c+=float3(.032,.054,.078)*sheen*grazing*(.72+.28*mid.g);
 return c;
 """
 
@@ -414,7 +419,7 @@ def world_material(name, code, textures, params, uv=False, **props):
         inputs[k] = scalar(mat, k, v) if isinstance(v, (int, float)) else vector(mat, k, v)
     e = custom(mat, code, inputs, {"OutN": 3, "OutR": 1, "OutA": 1})
     # Earth and plants hardly shine; without this, hills facing the sun turn white.
-    finish(mat, colour=e, normal=(e, "OutN"), rough=(e, "OutR"), ao=(e, "OutA"), spec=node(mat, unreal.MaterialExpressionConstant, r={"M_RV_Land": .04, "M_RV_Road": .3, "M_RV_Lake": .5, "M_RV_Steel": .6}.get(name, .2)), metal=node(mat, unreal.MaterialExpressionConstant, r=.45 if name == "M_RV_Steel" else 0))
+    finish(mat, colour=e, normal=(e, "OutN"), rough=(e, "OutR"), ao=(e, "OutA"), spec=node(mat, unreal.MaterialExpressionConstant, r={"M_RV_Land": .04, "M_RV_Road": .46, "M_RV_Lake": .5, "M_RV_Steel": .6}.get(name, .2)), metal=node(mat, unreal.MaterialExpressionConstant, r=.45 if name == "M_RV_Steel" else 0))
     return mat
 
 
@@ -1253,6 +1258,9 @@ if "-rvtown" in COMMAND:
     picture.set_editor_property("used_with_instanced_static_meshes", True)
     lib.recompile_material(picture)
     assets.save_asset(f"{FOLDER}/M_RV_Picture")
+elif "-rvroad20" in COMMAND:
+    world_material("M_RV_Road", ROAD, dict(Noise="noise", Asphalt="asphalt_04_d", AsphaltN="asphalt_04_n", AsphaltR="asphalt_04_a", Soil="red_laterite_soil_stones_d", Litter="forest_leaves_02_d"),
+                   dict(Tint=(.26, .265, .28, 1), SoilTint=(.5, .4, .33, 1)), uv=True)
 elif "-rv010materials" in COMMAND:
     surface("M_RV_Paint", coat=True, shading_model=unreal.MaterialShadingModel.MSM_CLEAR_COAT)
     world_material("M_RV_Road", ROAD, dict(Noise="noise", Asphalt="asphalt_04_d", AsphaltN="asphalt_04_n", AsphaltR="asphalt_04_a", Soil="red_laterite_soil_stones_d", Litter="forest_leaves_02_d"),
@@ -1267,7 +1275,7 @@ if not assets.does_asset_exist("/Game/Maps/Amboli"):
     assets.save_loaded_asset(world)
     unreal.log("Redline: created /Game/Maps/Amboli")
 for old in ("M_RV_Ground",):
-    if assets.does_asset_exist(f"{FOLDER}/{old}"):
+    if "-rvroad20" not in COMMAND and assets.does_asset_exist(f"{FOLDER}/{old}"):
         assets.delete_asset(f"{FOLDER}/{old}")
 for p in sorted(set(problems)):
     unreal.log_error("Redline problem: " + p)

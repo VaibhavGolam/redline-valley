@@ -1,3 +1,4 @@
+#include "RVTraffic.h"
 // The parts of ARVCar about the ghat board: twelve computer drivers, each raced on their home road.
 #include "RVCar.h"
 #include "RVHazards.h"
@@ -136,6 +137,7 @@ void ARVCar::UpdateLegend(float Dt)
 		}
 		else if (Ahead > 8 || Ahead < -26) Bot.Lane = Follow(Bot.Lane, 1.4, .5, Dt);
 		const double Keep = Bot.Lane;
+		if(Traffic()) Bot.Room=FMath::Min(double(Bot.Room),Traffic()->Room(FoeP,Rival->Spec()));
 		RVHazards::Guide(FoeP.S, FoeP.V, Rival->Spec().Width, Bot.Lane, Bot.Room);
 		FoeP.Wet = FMath::Max(World.IsValid() ? World->Wetness() : 0.0, RVHazards::Feel(FoeP, FoePit, Dt).Wet * .85);
 		FoeAcc = FMath::Min(FoeAcc + Dt, .1);

@@ -1,3 +1,4 @@
+#include "RVContact.h"
 // The parts of ARVCar about racing a friend: the lobby, the start, and the other car on the road.
 #include "RVCar.h"
 #include "RVRival.h"
@@ -171,7 +172,7 @@ void ARVCar::UpdateLink(float Dt)
 		RaceSeen = Link.Race;
 		StartRace();
 	}
-	if (!Racing()) { if (Screen != ERVScreen::Legends) HideOthers(); return; }
+	if (!Racing()) { if (Screen != ERVScreen::Legends && !Sprint.Active) HideOthers(); return; }
 	if (Foe >= 0) return;
 
 	FRVMoment M = Moment(P);
@@ -267,26 +268,11 @@ void ARVCar::MeetFriend(double Dt)
 
 void ARVCar::Touch(FRVCarState& Me, const FRVCarSpec& A, const FRVMoment& Them, const FRVCarSpec& B, double Dt, double& Closing) const
 {
-	const double Sn = FMath::Sin(Me.A), Cs = FMath::Cos(Me.A), Dx = Them.X - Me.X, Dz = Them.Z - Me.Z;
-	const double Along = Dx * Sn + Dz * Cs, Side = Dx * Cs - Dz * Sn, Turn = Wrap(Them.A - Me.A);
-	const double Long = A.Length + B.Length * FMath::Abs(FMath::Cos(Turn)) + B.Width * FMath::Abs(FMath::Sin(Turn));
-	const double Wide = A.Width + B.Width * FMath::Abs(FMath::Cos(Turn)) + B.Length * FMath::Abs(FMath::Sin(Turn));
-	const double OverL = Long - FMath::Abs(Along), OverW = Wide - FMath::Abs(Side);
-	if (OverL <= 0 || OverW <= 0) return;
-	const double VAlong = Them.V * FMath::Cos(Turn) - Them.Lat * FMath::Sin(Turn), VSide = Them.V * FMath::Sin(Turn) + Them.Lat * FMath::Cos(Turn);
-	if (OverW < OverL)
-	{
-		const double N = Side > 0 ? -1 : 1, Push = OverW * .5 * FMath::Min(1.0, Dt * 14);
-		Me.X += N * Push * Cs; Me.Z -= N * Push * Sn;
-		Closing = FMath::Max(0.0, (VSide - Me.Lat) * N);
-		Me.Lat += N * Closing * .5;
-		Me.V *= FMath::Exp(-.25 * Dt);
-	}
-	else
-	{
-		const double N = Along > 0 ? -1 : 1, Push = OverL * .5 * FMath::Min(1.0, Dt * 14);
-		Me.X += N * Push * Sn; Me.Z += N * Push * Cs;
-		Closing = FMath::Max(0.0, (VAlong - Me.V) * N);
-		Me.V += N * Closing * .55;
-	}
+	using namespace RVContact;
+	const FBody Self(Me.X,Me.Z,Me.A,A.Width,A.Length), Other(Them.X,Them.Z,Them.A,B.Width,B.Length);
+	FHit Hit;
+	if(FMath::Abs(Me.Y-Them.Y)>1.65 || !Overlap(Self,Other,Hit)) return;
+	Closing=Resolve(Me,Self,Other.Forward*Them.V+Other.Left*Them.Lat,Hit,.5);
+	if(Closing>2.3 && Me.Cooldown<=0)
+		RVDrive::Crash(Me,Closing,-(Hit.Normal|Self.Left),(Other.Centre-Self.Centre)|Self.Forward);
 }

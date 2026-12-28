@@ -191,7 +191,7 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 			auto& Road = Add(ERVRow::Road, TEXT("Choose road"), TEXT("i-road"), TEXT("Change the pass and direction."));
 			Road.Value = FRVTrack::Get().Info().Name; Road.bPlain = true;
 			Add(ERVRow::Start, Option(RVOpt::PracticeKm) ? TEXT("Practice") : TEXT("Time trial"), TEXT("i-time"), TEXT("Race your best time. Set a practice start in Settings."));
-			Add(ERVRow::Sprint,TEXT("Town sprints"),TEXT("i-rival"),TEXT("Race a local driver between towns on the connected roads."));
+			Add(ERVRow::Sprint,TEXT("Town sprints"),TEXT("i-rival"),TEXT("Challenge one or three rivals on open roads between towns."));
 			Add(ERVRow::Board, TEXT("Ghat Legends"), TEXT("i-rival"), TEXT("Challenge twelve local rivals on their home passes.")).Value = FString::Printf(TEXT("#%d"), Place());
 			Rows.Last().bPlain = true;
 			Add(ERVRow::DriftRace, TEXT("Drift attack"), TEXT("i-drive"), TEXT("Chain slides and bank the target score before the finish."));
@@ -663,6 +663,9 @@ void ARVCar::HandleKeys(APlayerController* PC)
 	}
 	ApplyScreen();
 	MouseKeys(PC);
+	if(Hit(EKeys::O) && ((Screen==ERVScreen::Roads && bSprintPicker) ||
+		(Screen==ERVScreen::Driving && Roaming() && !Sprint.Active && Sprint.Result<=0 && LocalTown>=0)))
+	{ Opponents=4-Opponents; return; }
 	if(bReplay) return;
 	if (Screen==ERVScreen::Roads && bNetwork && (Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Top))) { ChooseMenu(2); return; }
 	if(Roaming() && Screen==ERVScreen::Driving && FRVTrack::Get().bRegion)

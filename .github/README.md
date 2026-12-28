@@ -28,7 +28,7 @@ Windows may say it does not know the program, because the game is not signed: ch
 - Free roam on a 105 km loop of eight towns joined by seven ghats, with GPS directions in English or Marathi. Sawantwadi has its real street plan, lake and landmarks (map data &copy; [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)); the loop that joins the towns is invented
 - 25 cars with front-, rear- or all-wheel drive, each with its own garage parts
 - Engine swaps, gear ratios, differential and wheel alignment, and a vinyl editor for your own designs
-- Town sprints against a rival from one town to the next, time trial, drift attack and clean sprint, with every car and part available from the start
+- Town sprints through traffic against one or three rivals, from one town to the next, time trial, drift attack and clean sprint, with every car and part available from the start
 - Ghat Legends: twelve rivals to beat, each with a special part to win
 - Races with friends, two to six players, over the internet or on the same Wi-Fi
 - Practice, ghost of your best drive, sector times, drift zones, speed traps and replays
@@ -51,6 +51,7 @@ Windows may say it does not know the program, because the game is not signed: ch
 | [ / ] | GPS to another stop |
 | F6 | Map |
 | J | Race a challenger in a town |
+| O | One or three rivals |
 | Esc | Pause |
 
 A gamepad works too. All keys, racing with friends and the settings are explained in [READ ME FIRST](../Unreal/READ%20ME%20FIRST.txt).

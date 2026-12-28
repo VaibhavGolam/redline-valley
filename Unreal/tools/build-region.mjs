@@ -136,6 +136,23 @@ for(let i=1;i<8;i++){
   if(main&&face===-1&&x!==0)place('bench',midpoint+5,-8,PI/2)
  }
 }
+// Short approach roads share the same junction graph and road surface as the towns.
+// End before the pump islands, coach bays or steps. Keep through-road IDs stable.
+function access(start,end,district){
+ doc.streets.push({line:[...start,...end],half:3.65,shut:[false,true],district})
+}
+for(const [x,z,h,u,v] of [
+ [204.24,1538.54,114.85,193.6,1551.7], // fuel
+ [-242.08,1103.14,105.14,-227.5,1101.18], // bus terminal
+ [-382.30,713.95,107.78,-414,705.5], // palace gate
+ [-385.49,3.27,116.17,-371,8.3] // old jail
+])access([x,z,h],[u,v,h],-1)
+for(let i=0;i<7;i++){
+ const {a,c,s}=towns[i+1],r=doc.regions[i],x=r.center-s+r.pitch*.5
+ // Split the approach from the crossing, on the high street side of the building.
+ const u=x+(i===0?4:0)
+ access(offset(c,a,u,0),offset(c,a,u,[19,14,16,12,14,17,14][i]),i)
+}
 fs.writeFileSync(data+'region_town.json',JSON.stringify(doc))
 fs.writeFileSync(data+'region_road.bin',Buffer.from(new Float32Array(points.flat()).buffer))
 // Blend the source hills in the new coordinate system. Flatten street blocks

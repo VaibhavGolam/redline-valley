@@ -137,7 +137,7 @@ void ARVWorld::BuildTown()
 			}
 		}
 		else if (k == 0) { From = T.bDown ? T.Length() - T.Town : T.bRegion ? 0 : -44; To = T.bDown ? T.Length() + 44 : T.Town; }
-		else { From = R.Shut[0] ? -26 : 0; To = R.Long + (R.Shut[1] ? 26 : 0); }
+		else { From = R.Shut[0] ? -26 : 0; To = R.Long + (R.Shut[1] && R.Access==-2 ? 26 : 0); }
 		const int32 Chunks = FMath::Max(1, FMath::RoundToInt32((To - From) / 120));
 		for (int32 c = 0; c < Chunks; ++c)
 		{
@@ -278,6 +278,7 @@ void ARVWorld::BuildTown()
 			for (int32 End = 0; End < 2; ++End)
 			{
 				const bool bMain = !T.bRegion && k == 0 && (T.bDown ? c == Chunks - 1 && End : c == 0 && !End);
+				if(R.Access!=-2) continue;
 				if (!bMain && !(R.Shut[End] && k && c == (End ? Chunks - 1 : 0))) continue;
 				const double S = R.Base + (End ? R.Long + .4 : -.4), A = T.Angle(S), Y = T.Height(S);
 				const FVector2D C = T.At(S);

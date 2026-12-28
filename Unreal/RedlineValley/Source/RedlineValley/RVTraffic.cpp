@@ -1,4 +1,5 @@
 #include "RVTraffic.h"
+#include "RVContact.h"
 #include "RVWorld.h"
 #include "RVTrack.h"
 #include "RVMesh.h"
@@ -532,33 +533,22 @@ void ARVTraffic::Meet(FRVCarState& P, const FRVCarSpec& Car, float Dt)
 	// N: the direction in which the player is pushed out. Returns how hard they met, or 0.
 	auto Touch = [&](double X, double Z, double A, double V, double W, double L, double& Along, bool& bSide, double& N)
 	{
-		const double Sn = FMath::Sin(P.A), Cs = FMath::Cos(P.A), Dx = X - P.X, Dz = Z - P.Z, Turn = Wrap(A - P.A), Ct = FMath::Abs(FMath::Cos(Turn)), St = FMath::Abs(FMath::Sin(Turn));
-		Along = Dx * Sn + Dz * Cs;
-		const double Side = Dx * Cs - Dz * Sn, OverL = Car.Length + L * Ct + W * St - FMath::Abs(Along), OverW = Car.Width + W * Ct + L * St - FMath::Abs(Side);
-		if (OverL <= 0 || OverW <= 0) return -1.0;
-		const double VAlong = V * FMath::Cos(Turn), VSide = V * FMath::Sin(Turn), Give = FMath::Min(1.0, Dt * 14.0);
-		bSide = OverW < OverL;
-		N = (bSide ? Side : Along) > 0 ? -1 : 1;
-		if (bSide)
-		{
-			P.X += N * OverW * Give * Cs; P.Z -= N * OverW * Give * Sn;
-			const double Closing = FMath::Max(0.0, (VSide - P.Lat) * N + FMath::Abs(P.V - VAlong) * .08);
-			P.Lat += N * FMath::Max(0.0, (VSide - P.Lat) * N) * .8;
-			P.V *= FMath::Exp(-.6 * Dt);
-			return Closing;
-		}
-		P.X += N * OverL * Give * Sn; P.Z += N * OverL * Give * Cs;
-		return FMath::Max(0.0, (VAlong - P.V) * N);
+		using namespace RVContact;
+		const FBody Self(P.X,P.Z,P.A,Car.Width,Car.Length), Other(X,Z,A,W,L);
+		FHit Hit;
+		if(!Overlap(Self,Other,Hit)) return -1.;
+		Along=(Other.Centre-Self.Centre)|Self.Forward;
+		bSide=FMath::Abs(Hit.Normal|Self.Left)>.7071;
+		N=(Hit.Normal|(bSide?Self.Left:Self.Forward))>0 ? 1 : -1;
+		return Resolve(P,Self,Other.Forward*V,Hit,V==0?1.:.55);
 	};
 	auto Crash = [&](double Closing, double N, bool bSide, double Along, double VAlong)
 	{
-		if (Closing > 1.2 && P.Cooldown <= 0)
+		if (Closing > 2.2 && P.Cooldown <= 0)
 		{
 			RVDrive::Crash(P, Closing, bSide ? -N : 1, Along > 0 ? 1 : -1);
 			UE_LOG(LogTemp, Display, TEXT("Redline: touched traffic at %.0f m, side %.1f, %.0f km/h, theirs %.0f, closing %.1f, %s, %s"), P.S, P.Side, P.V * 3.6, VAlong * 3.6, Closing, bSide ? TEXT("sideways") : TEXT("end on"), Along > 0 ? TEXT("in front") : TEXT("behind"));
 		}
-		// Whatever is left of the speed towards it is gone.
-		if (!bSide) P.V += N * FMath::Max(0.0, (VAlong - P.V) * N);
 	};
 	double Along, N; bool bSide;
 	for(auto* Group : {&Fleet,&Local}) for (FMover& F : *Group)
@@ -807,4 +797,10 @@ void ARVTraffic::Update(FRVCarState& P, const FRVCarSpec& Car, const FScene& Now
 		const FVector At = ToUE(Over.X + R * FMath::Sin(A) + 30 * FMath::Sin(i * 1.7), High + 27 + 4 * (i % 4) + 2 * FMath::Sin(Clock * .3 + i), Over.Y + R * FMath::Cos(A) + 30 * FMath::Cos(i * 1.7));
 		Birds[i]->SetWorldTransform(FTransform(FRotator(0, YawDeg(A + UE_HALF_PI), -20), At, FVector(1.1, 1.1, 1.1 * (1 + 1.5 * Beat * FMath::Sin(Clock * 15 + i)))));
 	}
+}
+
+void ARVTraffic::Nearby(TArray<FMovingBody>& Out) const
+{
+	for(const auto* Group:{&Fleet,&Local}) for(const auto& F:*Group)
+		if(F.bOn && F.Root->IsVisible()) Out.Add({F.X,F.Z,F.A,F.V,Kinds[F.Kind].Wide,Kinds[F.Kind].Long});
 }

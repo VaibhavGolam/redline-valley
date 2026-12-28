@@ -1,4 +1,4 @@
-REDLINE VALLEY 0.19.0 - Town Sprints
+REDLINE VALLEY 0.20.0 - Racing in Traffic
 
 TO START
 1. Unzip the whole folder first. Do not run the game from inside the zip.
@@ -10,15 +10,16 @@ TO START
 
 TOWN SPRINTS
 Choose Races > Town sprints. Pick one of nine courses and use A / D to reverse it.
-Enter lines up both cars in the departure town. Follow the main road to the destination.
+O switches between three rivals and one. Enter lines up the cars in the departure town. Follow the main road to the destination.
 The seven passes, the two-pass Gaganbawada Link and the Sawantwadi approach each run both ways.
 Each direction records its own best time. These races leave Ghat Legends standings alone.
 
 IN FREE ROAM
 Enter a town to meet a challenger. The card on the right names the driver and destination.
 K changes the rival. L switches to the neighbouring town on the other side.
-J starts a head-to-head from the town grid. Wait for GO before accelerating.
-Race traffic is cleared and side roads are closed. Rival cars run as non-contact pace cars.
+O changes the rival count. J starts a race from the town grid. Wait for GO before accelerating.
+Side roads close during a sprint. Rivals make contact, pass traffic and defend their lane.
+The race panel shows your position and the leading rival. Red marks track every opponent.
 R restarts. J during a race retires. Esc pauses the clock.
 After finishing, keep driving to explore the arrival town or press J during the result for a rematch.
 
@@ -177,5 +178,5 @@ GARAGE
 Every car now has its own parts, with its own names. A car you already changed keeps its choices, but they look different.
 
 TRAFFIC AND WEATHER
-Settings > Game has Traffic (Off, Light, Normal, Busy). There is no traffic in a race.
+Settings > Game has Traffic (Off, Light, Normal, Busy). Solo races use this setting. Online friend races run without civilian traffic.
 Time of day "Day passes" goes from evening into night and morning, with fog at dusk and dawn. It never rains in fog.

@@ -297,6 +297,7 @@ void FRVTrack::LoadTown()
 		const TSharedPtr<FJsonObject> R = E->AsObject();
 		const TArray<double> Line = Numbers(R, TEXT("line"));
 		FStreet Q;
+		if(R->HasField(TEXT("district"))) Q.Access=int32(R->GetNumberField(TEXT("district")));
 		Q.First = Path.Num(); Q.Base = Apart * All.Num(); Q.Half = R->GetNumberField(TEXT("half"));
 		const auto& Shut = R->GetArrayField(TEXT("shut"));
 		Q.Shut[0] = Shut[0]->AsBool(); Q.Shut[1] = Shut[1]->AsBool();
@@ -457,6 +458,7 @@ bool FRVTrack::Beside(int32 Place, double& OutS, bool& bBack) const
 	int32 On = 0; double Best = 1e18, S = 0;
 	for (int32 k = 0; k < All.Num(); ++k) for (double Q = 0; Q <= All[k].Long; Q += 2)
 	{
+		if(All[k].Access!=-2) break; // spawn on the approach rather than against the forecourt stop
 		const double Where = All[k].Base + Q;
 		if (k == 0 && Out(Where) > Town) continue;
 		if (const double D = FVector2D::DistSquared(At(Where), Goal); D < Best) { Best = D; On = k; S = Where; }
@@ -484,6 +486,7 @@ bool FRVTrack::MainAt(double X, double Z, double& OutS, double& OutSide) const
 int32 FRVTrack::District(double S) const
 {
 	if (!bRegion) return -1;
+	if(IsStreet(S) && All[Which(S)].Access!=-2) return All[Which(S)].Access;
 	for (int32 I=0; I<Hubs.Num(); ++I)
 	{
 		const FHub& H=Hubs[I];

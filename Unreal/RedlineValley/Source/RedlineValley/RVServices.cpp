@@ -173,7 +173,7 @@ void ARVTraffic::RunServices(const FRVCarState& P,const FScene& Now,float Dt,boo
 		ActiveDistrict=District;
 	}
 	CityDrive=Now.Drive;
-	const bool InTown=T.StreetsOpen() && (T.InTown(P.S) || T.Out(P.Main)<T.Town+250) && !Now.bOncomingOnly;
+	const bool InTown=(Now.bSprint || T.StreetsOpen()) && (T.InTown(P.S) || T.Out(P.Main)<T.Town+250) && !Now.bOncomingOnly;
 	if(bRun) ServiceClock+=Dt;
 	const int32 Amount=Now.Amount>0 ? (Now.Amount==1 ? 5 : Now.Amount==2 ? 11 : 16) : 0;
 	for(int32 I=0;I<Local.Num();++I)

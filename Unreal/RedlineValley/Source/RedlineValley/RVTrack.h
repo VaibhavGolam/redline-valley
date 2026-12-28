@@ -78,7 +78,7 @@ public:
 	int32 District(double S) const;
 	double Spawn(int32 Index, bool Down, bool& Reverse) const;
 	FString RegionLabel(double S, double Heading) const;
-	struct FStreet { int32 First = 0, Num = 0; double Base = 0, Long = 0, Half = 4.9; bool Shut[2] = {false, false}; };
+	struct FStreet { int32 First = 0, Num = 0; double Base = 0, Long = 0, Half = 4.9; bool Shut[2] = {false, false}; int32 Access=-2; };
 	struct FCross { double X, Z, R; };                 // an open crossing: no kerbs inside it
 	double Town = 0;                                   // how much of the main road runs through the town
 	double Out(double S) const { return bDown ? L - S : S; } // metres from the town end of the main road

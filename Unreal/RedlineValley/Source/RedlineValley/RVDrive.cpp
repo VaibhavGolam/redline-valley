@@ -72,11 +72,13 @@ namespace
 	// Scale impact energy with approach speed and normal closing velocity.
 	double CollisionCost(FRVCarState& P, double Normal)
 	{
-		const double Speed = FMath::Abs(P.V), Severity = FMath::Min(1.0, Normal / 19.0);
-		const double Loss = FMath::Min(.8, (.06 + .41 * Sq(FMath::Min(1.0, Speed / 30))) * (.35 + .65 * Severity) + .22 * Severity);
-		P.V *= 1 - Loss;
-		const double Damage = FMath::Min(1.0, Severity * (.22 + .72 * Sq(FMath::Min(1.0, Speed / 30))));
-		P.Damage = FMath::Min(1.0, P.Damage + Damage);
+		const double Speed=FMath::Abs(P.V);
+		// Tangential speed isn't impact energy. Door rubs should not total a fast car.
+		const double Severity=FMath::Clamp((Normal-1.8)/25.,0.,1.);
+		const double Loss=.035*Severity+.31*Sq(Severity);
+		P.V*=1-Loss;
+		const double Damage=.095*Severity+.36*Sq(Severity);
+		P.Damage=FMath::Min(1.,P.Damage+Damage);
 		P.Shock = 1.25;
 		P.Lost = FMath::RoundToInt(Speed * Loss * 3.6);
 		P.Drift = 0; P.Charge = P.Kick = 0;
@@ -262,7 +264,8 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	const FRVCarSpec& Car = Spec(P);
 	const FRVTune& Tune = P.Tune;
 	const bool Suv = Is(P, TEXT("suv")), Hatch = Is(P, TEXT("hatch")), Sky = Is(P, TEXT("skynix")), bShort = ShortFirst(P);
-	const double Width = Car.Width, Length = Car.Length;
+	const FVector2D BeforeStep(P.X,P.Z);
+	const double Width = Car.Width*.95, Length = Car.Length*.967;
 	const int32 Way = Layout(P.Car, Tune);
 	const bool bFront = Way == 1, bAll = Way == 3; // neither: rear-wheel drive, as in the browser game
 	const bool KW = K.Throttle > .08, KS = K.Brake > .08;
@@ -294,7 +297,8 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	P.bHighCam = TwinCam(P) && !Rev && P.Gear > 0 && !P.bClutch && P.Shift < .075 && P.Gas > .42 && P.Rpm > (P.bHighCam ? 4620 : 4900);
 	P.Lift = Follow(P.Lift, P.bHighCam ? 1 : 0, P.bHighCam ? 19 : 28, D);
 	const bool Hand = K.Handbrake;
-	const bool Off = FMath::Abs(P.Side) > T.Half(P.S) - .95;
+	const double Shoulder = Smoothstep(T.Half(P.S)-.55,T.Half(P.S)+.45,FMath::Abs(P.Side));
+	const bool Off=Shoulder>.48;
 	P.bHandbrake = Hand;
 	// A cable locks the rear wheels quickly. In a straight line they drag the car to a stop from any
 	// speed, leaving two black lines; with the wheel turned the tail comes round.
@@ -314,7 +318,7 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	if (P.bClutch) Acc = 0;
 	double Pull = Acc;
 	if (P.Brake > 0) Acc = 0;
-	const double Power = 1 - .5 * P.Damage;
+	const double Power = 1 - .32 * P.Damage;
 	const double Body = (Tune.Swap ? Swapped(Car, Tune.Swap, P.Lift) : Car.bMade ? Car.Pull : Suv ? .79 : Hatch ? .91 + .165 * P.Lift : 1) * (1 - .2 * Wet);
 	Acc *= Power * Body; Pull *= Power * Body * Tune.Power * (1 + Tune.Boost * P.Boost);
 	const double Spool = Tune.Turbo && P.Gear > 0 && !P.bClutch && P.Brake <= 0 && P.Shift < .04 ? P.Gas * FMath::Clamp((P.Rpm - 1850) / 2840, 0.0, 1.0) : 0;
@@ -351,7 +355,7 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	P.DiscC = FMath::Clamp(P.DiscC + D * (Speed * P.Pressure * (Suv ? 4.4 : 3.8) / Tune.Stop - (P.DiscC - 26) * (.021 + .00073 * Speed + .018 * Wet)), 26., 930.);
 	P.Fade = Smoothstep(420, 750, P.DiscC);
 	const double Locked = P.bABS ? 0. : Smoothstep(.78 - .17 * Wet, .99, P.Pressure) * Smoothstep(2, 8, Speed);
-	const double Budget = P.GripScale * (Off ? 8.8 : 14.3) * Tune.Grip * Load * (1 - .39 * Wet) * (1 - .85 * P.Lock * Glide) * (Tune.Bite * (1 + .06 * Tune.PowerLock));
+	const double Budget = P.GripScale * (14.3-Shoulder*2.6) * Tune.Grip * Load * (1 - .39 * Wet) * (1 - .85 * P.Lock * Glide) * (Tune.Bite * (1 + .06 * Tune.PowerLock));
 	const double Demand = FMath::Min(.98, FMath::Abs(P.Yaw * P.V) * .48 / FMath::Max(.1, Budget));
 	const double Available = Budget * FMath::Sqrt(1 - Demand * Demand);
 	const double Excess = FMath::Max(0.0, FMath::Abs(Acc) - Available);
@@ -374,7 +378,7 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	const double NewV = P.V + (Acc - Gravity - Sign(P.V) * Drag) * D;
 	const double Top = Topmost(Car, Tune.Swap) + 2 * Tune.Box + Tune.Motor;
 	P.V = ClampAbs(Sign(NewV) * FMath::Max(0.0, FMath::Abs(NewV) - D * (.42 + Tune.Scrub + .00145 * Speed * Speed
-		+ (13.6 * Tune.Bite * P.GripScale * (1 - .38 * P.Fade) * (1 - .22 * Locked) * P.Pressure * Tune.Stop * Car.Stop + (9.2 - 1.2 * Glide) * P.Lock) * (1 - .31 * Wet) * (Suv ? .92 : 1) + (Off ? 2 : 0))), Top);
+		+ (13.6 * Tune.Bite * P.GripScale * (1 - .38 * P.Fade) * (1 - .22 * Locked) * P.Pressure * Tune.Stop * Car.Stop + (9.2 - 1.2 * Glide) * P.Lock) * (1 - .31 * Wet) * (Suv ? .92 : 1) + (.29*Shoulder*Smoothstep(2.,12.,Speed)))), Top);
 	if (Rev) P.V = FMath::Max(-9.0, P.V);
 
 	const double Input = FMath::Clamp((double)K.Steer, -1.0, 1.0);
@@ -382,7 +386,7 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 	const int32 AlongSign = FMath::Cos(P.A - T.Angle(P.S)) >= 0 ? 1 : -1;
 	const bool Leaving = Rail * Input * AlongSign > 0;
 	P.SteerAmount = Follow(P.SteerAmount, Input, Leaving ? 40 : Input * P.SteerAmount > 0 ? 12 : 19, D);
-	const double Traction = P.GripScale * (1 - .56 * Locked) * (Off ? 8 : 13.65) * Tune.Grip * Car.Hold * Tune.Corner * (1 - Wet * .32) * (Suv ? .91 : 1);
+	const double Traction = P.GripScale * (1 - .56 * Locked) * (13.65-Shoulder*2.8) * Tune.Grip * Car.Hold * Tune.Corner * (1 - Wet * .32) * (Suv ? .91 : 1);
 	if (P.Skid) P.V = From;
 	const FSlideArgs Args{Input, KW, KS, P.bHandbrake, P.Gear > 0 ? Pull : 0, Traction, Gravity, Top, Suv, !Rev && P.Gear > 0,
 		// Driven front wheels pull a slide straight; a locked differential keeps the tail out.
@@ -424,7 +428,7 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 			P.Lat = P.Lat * C + VX * S;
 		}
 		else P.Lat += Turn * P.V;
-		const double Stiffness = (Off ? 4 : 8.6) * (1 - .36 * Wet) * RearGrip * (1 + .2 * Tune.ToeR) * (1 + .12 * Tune.CoastLock * (1 - P.Gas));
+		const double Stiffness = (8.6-Shoulder*2.5) * (1 - .36 * Wet) * RearGrip * (1 + .2 * Tune.ToeR) * (1 + .12 * Tune.CoastLock * (1 - P.Gas));
 		const double Skid = FMath::Min(.93, FMath::Max(P.Drift * .87, P.Lock * .84 * Glide));
 		const double Recovery = Counter ? 1.7 * Glide : 0;
 		P.Lat *= FMath::Exp(-D * ((P.bESC && !Hand ? 3 * Smoothstep(.03, .23, Slip) : 0) + Stiffness * (1 - Skid) + Recovery + (1 - Glide) * P.Lock * 10));
@@ -489,12 +493,12 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 		const int32 CornerIndex = (SideN > 0 ? 2 : 0) + (End > 0 ? 1 : 0);
 		const double Force = FMath::Min(1.0, Impact / 12);
 		bool bJustHit = false;
-		if (Impact > .85 && P.Cooldown <= 0 && P.Wall != N)
+		if (Impact > 2.15 && P.Cooldown <= 0 && P.Wall != N)
 		{
-			P.Cooldown = .38; bJustHit = true;
+			P.Cooldown = .65; bJustHit = true;
 			P.ImpactForce = Force; P.Impacts++;
 			const double Cost = CollisionCost(P, Impact);
-			P.Dents[CornerIndex] = FMath::Min(1.0, P.Dents[CornerIndex] + FMath::Pow(Force, 1.4) * .47 + Cost);
+			P.Dents[CornerIndex] = FMath::Min(1.0, P.Dents[CornerIndex] + FMath::Pow(Force, 1.6) * .2 + Cost);
 		}
 		// Remove only the outward velocity. The car scrubs along the rail until steered away.
 		if (Impact > 0)
@@ -505,7 +509,7 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 			P.A += Wrap(TargetAngle - P.A) * (1 - FMath::Exp(-(Leaving ? 32 : 18) * D));
 			const double Delta = Wrap(P.A - A);
 			const double Along = Sign(Parallel) * (P.Wall == N ? FMath::Abs(Parallel) : FMath::Min(FMath::Abs(P.V), FMath::Abs(Parallel)))
-				* (P.Wall == N ? FMath::Exp(-D * (.17 + .24 * FMath::Abs(Input))) : 1 - .24 * Force);
+				* (P.Wall == N ? FMath::Exp(-D * (.032 + .062 * FMath::Abs(Input))) : 1 - .065 * Force);
 			P.Wall = N;
 			P.V = Along * FMath::Cos(Delta);
 			P.Lat = -Along * FMath::Sin(Delta);
@@ -531,8 +535,8 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 			const int32 To = End ? 1 : -1;
 			P.X -= To * Over * FMath::Sin(T.Angle(S)); P.Z -= To * Over * FMath::Cos(T.Angle(S)); S -= To * Over;
 			const double Closing = To * (P.V * FMath::Cos(P.A - T.Angle(S)) - P.Lat * FMath::Sin(P.A - T.Angle(S)));
-			if (Closing > 1.5 && P.Cooldown <= 0) { P.Cooldown = .38; P.ImpactForce = FMath::Min(1.0, Closing / 12); P.Impacts++; CollisionCost(P, Closing); }
-			if (Closing > 0) { P.V *= -.12; P.Lat = 0; P.Yaw = 0; LetGo(P); }
+			if (Closing > (R.Access!=-2 ? 7. : 2.2) && P.Cooldown <= 0) { P.Cooldown = .38; P.ImpactForce = FMath::Min(1.0, Closing / 12); P.Impacts++; CollisionCost(P, Closing); }
+			if (Closing > 0) { P.V = 0; P.Lat = 0; P.Yaw = 0; LetGo(P); }
 		}
 		P.S = FMath::Clamp(S, R.Base, R.Base + R.Long);
 	}
@@ -546,6 +550,18 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 		S = 0; P.V = P.Lat = 0;
 	}
 	if (!bStreet) P.S = P.Main = P.Travel = FMath::Min(L, S);
+	// The nearest road normal can switch abruptly where two kerbs meet.
+	// Spread excess correction over successive physics steps at these joints.
+	if(T.InTown(P.S))
+	{
+		const FVector2D Travel=FVector2D(P.X,P.Z)-BeforeStep;
+		const double BudgetMetres=(FMath::Sqrt(P.Lat*P.Lat+P.V*P.V)+24.)*D;
+		if(Travel.SizeSquared()>FMath::Square(BudgetMetres))
+		{
+			const auto Adjusted=BeforeStep+Travel.GetSafeNormal()*BudgetMetres;
+			P.X=Adjusted.X; P.Z=Adjusted.Y;
+		}
+	}
 	P.Y = T.Height(P.S);
 	P.Slope = FMath::Atan(T.Grade(P.S) * Cs / (1 - P.Side * ClampAbs(Wrap(T.Angle(S + 2) - T.Angle(S - 2)) / 4, .1)));
 	if (T.InTown(P.S))
@@ -862,5 +878,5 @@ void RVDrive::Crash(FRVCarState& P, double Closing, double Side, double End)
 	P.ImpactForce = Force; P.Impacts++;
 	const double Cost = CollisionCost(P, Closing);
 	double& Dent = P.Dents[(Side > 0 ? 2 : 0) + (End > 0 ? 1 : 0)];
-	Dent = FMath::Min(1.0, Dent + FMath::Pow(Force, 1.4) * .47 + Cost);
+	Dent = FMath::Min(1.0, Dent + FMath::Pow(Force, 1.6) * .2 + Cost);
 }

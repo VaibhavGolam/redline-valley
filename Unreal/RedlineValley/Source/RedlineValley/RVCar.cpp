@@ -189,12 +189,13 @@ void ARVCar::UpdateTraffic(float Dt)
 	const bool bTitle = OnTitle();
 	Now.Eye = (ChaseCamera->IsActive() ? ChaseCamera : CockpitCamera)->GetComponentLocation();
 	Now.Drive = Drives;
-	Now.Amount = (Racing() || Sprint.Active) ? 0 : TestTraffic >= 0 ? TestTraffic : Option(RVOpt::Traffic);
+	Now.Amount = (Racing() && Foe<0) ? 0 : TestTraffic >= 0 ? TestTraffic : Option(RVOpt::Traffic);
 	Now.Detail = Graphics;
 	Now.bOutside = Screen != ERVScreen::Garage && Screen != ERVScreen::Wardrobe;
 	Now.bMoving = Screen == ERVScreen::Driving || Screen == ERVScreen::Finished || bTitle;
 	Now.bOncomingOnly = bTitle;
-	Now.bSolid = Screen == ERVScreen::Driving;
+	Now.bSprint=Sprint.Active;
+	Now.bSolid = Screen == ERVScreen::Driving && (!Sprint.Active || Sprint.Clock>=0) && (!Racing() || this->Now()>=GoAt);
 	T->Update(P, Spec(), Now, Dt);
 	double Hz; float Level;
 	if (T->TakeHorn(Hz, Level) && Screen == ERVScreen::Driving) Synth.Toot(Hz, Level * (bInside ? .6f : 1.f));
@@ -527,6 +528,12 @@ bool ARVCar::RunTour(float DeltaSeconds)
 		Tour[TourAt].ParseIntoArray(W, TEXT(" "));
 		if (!bShotTaken)
 		{
+			if(Sprint.Active || Sprint.Result>0)
+			{
+				TArray<FVector2D> Visible;
+				if(Traffic()) Traffic()->Dots(Visible);
+				FFileHelper::SaveStringToFile(FString::Printf(TEXT("cars=%d traffic=%d position=%d damage=%.3f lane=%.2f distance=%.1f defend=%.1f"),Opponents,Visible.Num(),SprintPlace,P.Damage,Sprint.Lane,Sprint.Distance,Sprint.Defend),*(TourFolder/W[0]+TEXT(".race")));
+			}
 			// Take the picture, then give it a moment to be written.
 			UE_LOG(LogTemp, Display, TEXT("Redline: %s at %.0f m, %.0f fps, %.1f ms"), *W[0], P.S, Fps, 1000 / FMath::Max(1.f, Fps));
 			FScreenshotRequest::RequestScreenshot(TourFolder / W[0] + TEXT(".png"), true, false);
@@ -671,10 +678,19 @@ bool ARVCar::RunTour(float DeltaSeconds)
 				const int32 D=FCString::Atoi(*W[2].Mid(6));
 				if(Region.Hubs.IsValidIndex(D)) StartS=Region.Hubs[D].Centre+StartS;
 				Roam=PassDrive; StartDrive();
-				if(W[2].EndsWith(TEXT("sprint"))) StartSprint(0,false,1);
+				if(W[2].EndsWith(TEXT("sprint"))) { Opponents=3; StartSprint(0,false,1); }
+				if(W[2].EndsWith(TEXT("bump")) || W[2].EndsWith(TEXT("pass")) || W[2].EndsWith(TEXT("block")))
+				{
+					Opponents=1; StartSprint(0,false,1); Sprint.Clock=1;
+					if(W[2].EndsWith(TEXT("block"))) { Sprint.Distance=19; Sprint.Speed=15; P.V=20; Sprint.Lane=Sprint.Aim=2.15; P.X-=4.3*FMath::Cos(P.A); P.Z+=4.3*FMath::Sin(P.A); P.Side=-2.15; SnapCamera(); }
+					else { Sprint.Lane=Sprint.Aim=2.15;
+						if(W[2].EndsWith(TEXT("pass"))) { Sprint.Distance=-17; Sprint.Speed=13; }
+						else { Sprint.Distance=5.7; P.V=18; }
+					}
+				}
 				if(W[2].EndsWith(TEXT("backrun"))) StartSprint(2,false,7);
 				if(W[2].EndsWith(TEXT("podium"))) { StartSprint(0,false,2); Sprint.Clock=472.1; Sprint.Distance=Sprint.Route.Length-65; P=RVDrive::Start(Sprint.Route.At(Sprint.Route.Length-8),CarIndex,Tune); P.V=16; SnapCamera(); }
-				if(W[2].EndsWith(TEXT("loss"))) { StartSprint(1,true,4); Sprint.Clock=693; Sprint.Distance=Sprint.Route.Length; Sprint.OpponentTime=683; P=RVDrive::Start(Sprint.Route.At(Sprint.Route.Length-7),CarIndex,Tune); P.V=16; SnapCamera(); }
+				if(W[2].EndsWith(TEXT("loss"))) { StartSprint(1,true,4); Sprint.Clock=693; Chasers[0].OpponentTime=689; Chasers[0].Distance=Sprint.Route.Length; Sprint.Distance=Sprint.Route.Length; Sprint.OpponentTime=683; P=RVDrive::Start(Sprint.Route.At(Sprint.Route.Length-7),CarIndex,Tune); P.V=16; SnapCamera(); }
 				if(W[2].EndsWith(TEXT("flag"))) { StartSprint(0,false,1); Sprint.Clock=588; Sprint.Distance=Sprint.Route.Length-180; P=RVDrive::Start(Sprint.Route.At(Sprint.Route.Length-108),CarIndex,Tune); P.V=17; SnapCamera(); }
 				if(W[2].EndsWith(TEXT("events"))) { OpenRoads(); bSprintPicker=true; MenuIndex=5; }
 				if(W[2].EndsWith(TEXT("atlas"))) OpenRoam();

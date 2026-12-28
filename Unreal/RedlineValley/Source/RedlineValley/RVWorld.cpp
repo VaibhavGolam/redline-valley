@@ -511,15 +511,19 @@ void ARVWorld::ApplyLight()
 		SkyMat->SetScalarParameterValue(TEXT("Bolt"), Fl > .05f ? Fl * FMath::Lerp(9.f, 2.4f, Dark) : 0.f);
 	}
 	// Clouds take the sun, and its light comes from the whole sky instead. Fog does the same more gently.
-	Sun->SetIntensity(Of(&FPreset::Intensity) * Up * FMath::Lerp(1.f, .05f, K) * (1 - .55f * M));
+	Post->Settings.ColorSaturation=FVector4(1.08-.13*R,1.07-.09*R,1.045-.035*R,1);
+	Post->Settings.ColorContrast=FVector4(1.065+.025*R,1.06+.025*R,1.055+.022*R,1);
+	Post->Settings.bOverride_SceneColorTint=true;
+	Post->Settings.SceneColorTint=FMath::Lerp(FLinearColor(1.035f,1.01f,.98f),FLinearColor(.78f,.89f,1.025f),R);
+	Sun->SetIntensity(Of(&FPreset::Intensity) * Up * FMath::Lerp(1.085f, .105f, K) * (1 - .55f * M));
 	const float Golden=(1.f-float(Smoothstep(5,24,-SunTurn.Pitch)))*Up*(1-K);
 	Sun->SetBloomScale(Of(&FPreset::Shafts) * (1 - K) * (1+.24f*Golden));
 	Moon->SetIntensity(.54f * float(Smoothstep(.3, 1, Dark)) * FMath::Lerp(1.f, .35f, K) + Fl * 1.6f);
-	SkyLight->SetIntensity(FMath::Lerp(Of(&FPreset::Sky), FMath::Lerp(1.5f, 2.2f, Dark), K) * (1 + Fl * FMath::Lerp(1.5f, 2.6f, Dark)));
+	SkyLight->SetIntensity(FMath::Lerp(Of(&FPreset::Sky), FMath::Lerp(1.32f, 2.08f, Dark), K) * (1 + Fl * FMath::Lerp(1.5f, 2.6f, Dark)));
 	SkyLight->SetLowerHemisphereColor(FMath::Lerp(Tone(&FPreset::Bounce), Lit * .22f, K));
 	// The far haze stays thin in the rain. Real fog is a second layer that lies on the ground, only in dry air.
 	const FLinearColor FogLit = Tone(&FPreset::Fog)*FLinearColor(1.f+.19f*Golden,1.f+.05f*Golden,1.f-.12f*Golden);
-	Fog->SetFogDensity(FMath::Lerp(Of(&FPreset::Haze), .0045f + .0035f * R, K)*(1+.12f*Golden));
+	Fog->SetFogDensity(FMath::Lerp(Of(&FPreset::Haze), .0045f + .0075f * R, K)*(1+.12f*Golden));
 	Fog->SecondFogData.FogDensity = .165f * M;
 	Fog->SecondFogData.FogHeightFalloff = .42f;
 	Fog->SecondFogData.FogHeightOffset = 9000.f;

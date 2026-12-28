@@ -49,7 +49,7 @@ namespace RVCity
 			const double End = R.Base == 0 && !T.bDown && !T.bRegion ? T.Town : R.Base+R.Long;
 			for (double S = Begin; S < End+2; S += 2)
 			{
-				const double Q = FMath::Min(S,End), D = FVector2D::DistSquared(T.At(Q),Goal);
+				const double Q = FMath::Min(S,R.Access!=-2 ? End-4.2 : End), D = FVector2D::DistSquared(T.At(Q),Goal);
 				if (D < Best) { M = Q; Best = D; }
 			}
 		}
@@ -143,7 +143,9 @@ namespace RVCity
 			const auto& H=T.Hubs[Town-1];
 			static const TCHAR* Sites[]={TEXT("Highway service"),TEXT("Hill lookout"),TEXT("Temple square"),TEXT("Bus depot"),TEXT("Clock tower"),TEXT("Power station"),TEXT("Wind garden")};
 			List.Add({H.Centre,H.Name});
-			List.Add({H.Centre+H.Pitch*.5,Sites[Town-1]});
+			double Site=H.Centre+H.Pitch*.5;
+			for(const auto& St:T.Streets()) if(St.Access==Town-1) Site=St.Base+St.Long-4.2;
+			List.Add({Site,Sites[Town-1]});
 			const auto& B=T.Streets()[H.First+11];
 			List.Add({B.Base+B.Long*.5,H.Name+TEXT(" bypass")});
 			const auto& R=T.Streets()[H.First+8];
@@ -230,7 +232,7 @@ void FRVNavigator::Update(const FRVCarState& Car,float Dt)
 		Left+=D; Seconds+=D/(FRVTrack::IsStreet(L.From) ? 6.2 : 10.)+1.5;
 	}
 	if (Next<0) Next=Left;
-	if(Left<14) Call=4;
+	if(Left<(T.Streets()[T.Which(Goal)].Access!=-2 ? 5. : 14.)) Call=4;
 	static const TCHAR* Labels[]={TEXT("Continue"),TEXT("Turn left"),TEXT("Turn right"),TEXT("Turn around"),TEXT("Arrived")};
 	Turn=Labels[Call];
 	// One instruction per approach. A second consecutive left also needs a cue.
