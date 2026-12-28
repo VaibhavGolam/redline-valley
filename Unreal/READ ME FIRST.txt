@@ -1,4 +1,4 @@
-REDLINE VALLEY 0.18.0 - Towns of Konkan
+REDLINE VALLEY 0.19.0 - Town Sprints
 
 TO START
 1. Unzip the whole folder first. Do not run the game from inside the zip.
@@ -7,6 +7,20 @@ TO START
    It may install a Microsoft Visual C++ file the first time: allow it.
 3. You need Windows 10 or 11, 64-bit, and a graphics card with DirectX 12 (made for a laptop RTX 3050 or better).
    If it is slow: Settings > Video > Graphics > Medium or Low.
+
+TOWN SPRINTS
+Choose Races > Town sprints. Pick one of nine courses and use A / D to reverse it.
+Enter lines up both cars in the departure town. Follow the main road to the destination.
+The seven passes, the two-pass Gaganbawada Link and the Sawantwadi approach each run both ways.
+Each direction records its own best time. These races leave Ghat Legends standings alone.
+
+IN FREE ROAM
+Enter a town to meet a challenger. The card on the right names the driver and destination.
+K changes the rival. L switches to the neighbouring town on the other side.
+J starts a head-to-head from the town grid. Wait for GO before accelerating.
+Race traffic is cleared and side roads are closed. Rival cars run as non-contact pace cars.
+R restarts. J during a race retires. Esc pauses the clock.
+After finishing, keep driving to explore the arrival town or press J during the result for a rematch.
 
 GHAT RACING
 Choose Races > Choose road. Use A / D to reverse direction, then Enter to load the road.

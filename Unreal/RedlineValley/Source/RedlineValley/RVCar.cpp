@@ -189,7 +189,7 @@ void ARVCar::UpdateTraffic(float Dt)
 	const bool bTitle = OnTitle();
 	Now.Eye = (ChaseCamera->IsActive() ? ChaseCamera : CockpitCamera)->GetComponentLocation();
 	Now.Drive = Drives;
-	Now.Amount = Racing() ? 0 : TestTraffic >= 0 ? TestTraffic : Option(RVOpt::Traffic);
+	Now.Amount = (Racing() || Sprint.Active) ? 0 : TestTraffic >= 0 ? TestTraffic : Option(RVOpt::Traffic);
 	Now.Detail = Graphics;
 	Now.bOutside = Screen != ERVScreen::Garage && Screen != ERVScreen::Wardrobe;
 	Now.bMoving = Screen == ERVScreen::Driving || Screen == ERVScreen::Finished || bTitle;
@@ -423,7 +423,7 @@ void ARVCar::ReadTestFlags()
 	{
 		RVDrive::TraceRoads(File);
 		if(FParse::Param(Cmd,TEXT("rvregion")))
-			FFileHelper::SaveStringToFile(RVCity::Check(),*(File+TEXT(".gps")));
+			FFileHelper::SaveStringToFile(RVCity::Check()+RVSprint::Verify(),*(File+TEXT(".gps")));
 		if(FParse::Param(Cmd,TEXT("checkcity")))
 		{
 			FRVTrack::Open(FRVTrack::TownGhat(),false);
@@ -671,6 +671,12 @@ bool ARVCar::RunTour(float DeltaSeconds)
 				const int32 D=FCString::Atoi(*W[2].Mid(6));
 				if(Region.Hubs.IsValidIndex(D)) StartS=Region.Hubs[D].Centre+StartS;
 				Roam=PassDrive; StartDrive();
+				if(W[2].EndsWith(TEXT("sprint"))) StartSprint(0,false,1);
+				if(W[2].EndsWith(TEXT("backrun"))) StartSprint(2,false,7);
+				if(W[2].EndsWith(TEXT("podium"))) { StartSprint(0,false,2); Sprint.Clock=472.1; Sprint.Distance=Sprint.Route.Length-65; P=RVDrive::Start(Sprint.Route.At(Sprint.Route.Length-8),CarIndex,Tune); P.V=16; SnapCamera(); }
+				if(W[2].EndsWith(TEXT("loss"))) { StartSprint(1,true,4); Sprint.Clock=693; Sprint.Distance=Sprint.Route.Length; Sprint.OpponentTime=683; P=RVDrive::Start(Sprint.Route.At(Sprint.Route.Length-7),CarIndex,Tune); P.V=16; SnapCamera(); }
+				if(W[2].EndsWith(TEXT("flag"))) { StartSprint(0,false,1); Sprint.Clock=588; Sprint.Distance=Sprint.Route.Length-180; P=RVDrive::Start(Sprint.Route.At(Sprint.Route.Length-108),CarIndex,Tune); P.V=17; SnapCamera(); }
+				if(W[2].EndsWith(TEXT("events"))) { OpenRoads(); bSprintPicker=true; MenuIndex=5; }
 				if(W[2].EndsWith(TEXT("atlas"))) OpenRoam();
 				if(W[2].EndsWith(TEXT("zoom"))) { OpenRoam(); AtlasTown=D+1; MenuIndex=0; }
 				if(W[2].EndsWith(TEXT("nav"))) { NavTown=(D+2)%8; const auto Target=RVCity::Destinations(NavTown)[0]; Navigate(Target.S,Target.Name); }
@@ -809,6 +815,7 @@ void ARVCar::Message(const FString& Text)
 
 void ARVCar::StartDrive()
 {
+	StopSprint(); Sprint={}; LocalTown=LocalDriver=-1; if(Rival) Rival->SetActorHiddenInGame(true);
 	GPS={}; NavTown=-1; NavSite=0;
 	SpeechAt=SpeechEnd=0; StreetWait=1; BellTime=8;
 	if(FRVTrack::Get().Town>0 && CityPCM.IsEmpty()) FFileHelper::LoadFileToArray(CityPCM,*(FPaths::ProjectContentDir()/TEXT("Data/city.pcm")));
@@ -847,6 +854,7 @@ void ARVCar::PlaceHazards(int32 Set, bool bOrder)
 
 void ARVCar::ToTitle()
 {
+	StopSprint(); Dressed=LocalTown=LocalDriver=-1; Sprint={}; bSprintPicker=false;
 	BookDrive();
 	LeaveLegend();
 	GoAt = 0; Roam = -1; bRacePicker = bNetwork = false; Challenge = 0;
@@ -916,6 +924,7 @@ void ARVCar::Tick(float DeltaSeconds)
 	LinkTests();
 	UpdateLink(DeltaSeconds);
 	UpdateLegend(DeltaSeconds);
+	SprintTick(float(Dt));
 	ShowLegend(DeltaSeconds);
 	ShowDeal();
 	HoldFrameRate(DeltaSeconds);
@@ -923,7 +932,7 @@ void ARVCar::Tick(float DeltaSeconds)
 	// Against a friend the road does not stop for a menu: the car rolls on by itself, braking.
 	const bool bRolling = Racing() && Foe < 0 && MyTime <= 0 && (Screen == ERVScreen::Paused || (Screen == ERVScreen::Settings && Behind == ERVScreen::Paused));
 	if (Screen != ERVScreen::Driving) MenuTime += Dt;
-	if (Racing() && Now() < GoAt)
+	if ((Sprint.Active && Sprint.Clock<0) || (Racing() && Now() < GoAt))
 	{
 		// On the line: rev as you like.
 		if (PC && Screen == ERVScreen::Driving) { FRVInput K = ReadInput(PC); if(!bAuto && Option(RVOpt::Wheel)) USB.Poll(K,P,Option(RVOpt::Pedals),Option(RVOpt::WheelGain),0); P.Gas = Follow(P.Gas, K.Throttle, 9, Dt); P.Rpm = Follow(P.Rpm, 900 + 5200 * P.Gas, 5, Dt); P.SteerAmount = Follow(P.SteerAmount, K.Steer, 5, Dt); }
@@ -977,7 +986,8 @@ void ARVCar::Tick(float DeltaSeconds)
 		while (Acc >= 1.0 / 120)
 		{
 			RVDrive::Step(P, K, 1.0 / 120);
-			if(!Racing()) Stage.Step(P);
+			if(Sprint.Active && FMath::IsWithinInclusive(Sprint.Route.Progress(P.S)-Sprint.Route.Length,0.,3.)) { SprintFinish(); break; }
+			if(!Racing() && !Sprint.Active) Stage.Step(P);
 			Acc -= 1.0 / 120;
 			if (P.bFinished && Roaming())
 			{

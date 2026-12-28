@@ -320,7 +320,7 @@ void ARVHUD::DrawHUD()
 	case ERVScreen::Roads: DrawRoads(); break;
 	case ERVScreen::Roam: DrawRoam(); break;
 	case ERVScreen::Legends: DrawLegends(); break;
-	case ERVScreen::Paused: if (Car->Roaming()) DrawSide(FString(TEXT("Free roam  /  ")) + (FRVTrack::Get().bRegion ? FRVTrack::Get().RegionLabel(Car->State().S,Car->State().A) : FString(FRVTrack::Get().Info().Name)), TEXT("Paused")); else DrawSide(FString(FRVTrack::Get().Info().Name) + TEXT("   ") + Fmt(Car->State().Time), TEXT("Paused")); break;
+	case ERVScreen::Paused: if(Car->Sprint.Active) DrawSide(FString(TEXT("Town sprint  /  "))+Car->Sprint.Route.Destination,TEXT("Paused")); else if (Car->Roaming()) DrawSide(FString(TEXT("Free roam  /  ")) + (FRVTrack::Get().bRegion ? FRVTrack::Get().RegionLabel(Car->State().S,Car->State().A) : FString(FRVTrack::Get().Info().Name)), TEXT("Paused")); else DrawSide(FString(FRVTrack::Get().Info().Name) + TEXT("   ") + Fmt(Car->State().Time), TEXT("Paused")); break;
 	case ERVScreen::Finished:
 	{
 		const double T = Car->State().Time, Best = Car->BestHere();
@@ -458,7 +458,7 @@ void ARVHUD::DrawTitle()
 	Text((Car->bRacePicker ? FString(TEXT("RACES  /  ")) : FString()) + FString(G.Name) + TEXT("  \u00B7  ") + Here.Way(), X + 30, Y, 27, Cream, EFace::Heavy, EAlign::Left, true);
 	Text(FString::Printf(TEXT("%.2f km   \u00B7   %d m to %d m"), G.Km, FMath::RoundToInt32(Here.Height(0)), FMath::RoundToInt32(Here.Height(Here.Length()))) + (Best > 0 ? TEXT("   \u00B7   best ") + Fmt(Best) : FString()), X + 30, Y + 34, 18, Gold, EFace::Bold, EAlign::Left, true);
 	List(X, Y + 72, Wide, Car->MenuRows().Num() > 10 ? 47 : 51, true);
-	static const FString Version = TEXT("0.18.0");
+	static const FString Version = TEXT("0.19.0");
 	Text(TEXT("V") + Version + TEXT("   /   GHAT RACING"),W()-46,72,16,Dim,EFace::Heavy,EAlign::Right,true);
 	Coins(W() - 40, 104);
 
@@ -648,6 +648,16 @@ void ARVHUD::DrawMap()
 		if (F.Size() > R - 12) continue;
 		DrawWarning(CX + F.X, CY + F.Y, 22, Gold);
 	}
+	if(Car->Sprint.Active)
+	{
+		const auto& Duel=Car->Sprint;
+		const auto F=On(T.At(Duel.Route.At(Duel.Distance)));
+		if(F.Size()<R-10)
+		{
+			Picture(TEXT("dot"),CX+F.X-12,CY+F.Y-12,24,24,Ink);
+			Picture(TEXT("dot"),CX+F.X-9,CY+F.Y-9,18,18,Red);
+		}
+	}
 	if (Car->Racing()) for (const FRVRacer& Q : Car->Field)
 	{
 		if (Q.bGone || Q.At.T <= 0) continue;
@@ -684,6 +694,62 @@ void ARVHUD::DrawDriving()
 	// Stage, clock and how much of the climb is done.
 	Picture(TEXT("fade"), 0, 30, 620, 124, FLinearColor(.004f, .006f, .012f, .82f));
 	const bool bRoam = Car->Roaming();
+	const auto& Race=Car->Sprint;
+	if(bRoam && T.bRegion && bNow)
+	{
+		const float Centre=W()*.5f;
+		if(Race.Active)
+		{
+			const double Done=Race.Route.Progress(P.S);
+			const double Gap=Done-Race.Distance;
+			const FString Who=RVSprint::Driver(Race.Driver).Name;
+			Rounded(Centre-245,27,490,101,Ink);
+			Text(Who,Centre-224,38,25,Cream,EFace::Heavy);
+			Text(Fmt(FMath::Max(0.,Race.Clock)),Centre+224,38,25,Gold,EFace::Heavy,EAlign::Right);
+			const bool Wrong=FMath::Cos(P.A-T.Angle(P.S))*Race.Route.Sign<-.35;
+			Text(Wrong ? FString(TEXT("WRONG WAY")) : Race.OpponentTime>0 ? Who+TEXT(" finished") : FString::Printf(TEXT("%s   /   %.0f m"), Gap>=0?TEXT("P1   Ahead"):TEXT("P2   Behind"),FMath::Abs(Gap)),Centre-224,75,20,Wrong?Red:Cream,EFace::Bold);
+			Text(FString::Printf(TEXT("%.1f km left"),FMath::Max(0.,Race.Route.Length-Done)/1000),Centre+224,75,20,Cream,EFace::Bold,EAlign::Right);
+			Fill(Centre-222,108,444,5,Dim);
+			Fill(Centre-222,108,444*FMath::Clamp(Done/Race.Route.Length,0.,1.),5,Gold);
+			Fill(Centre-222+444*Race.Distance/Race.Route.Length,103,5,15,Red);
+			if(Race.Clock<.8)
+			{
+				Rounded(Centre-86,H()*.31,172,118,Ink);
+				Text(Race.Clock<0 ? FString::FromInt(FMath::Min(3,FMath::CeilToInt(-Race.Clock))) : FString(TEXT("GO")),Centre,H()*.31+5,82,Gold,EFace::Heavy,EAlign::Centre);
+			}
+			else if(Race.Route.Length-Done<200)
+			{
+				const auto AtLine=T.At(Race.Route.At(Race.Route.Length));
+				const FVector Flag=Canvas->Project(RV::ToUE(AtLine.X,T.Height(Race.Route.At(Race.Route.Length))+4.2,AtLine.Y));
+				if(Flag.Z>0 && !Wrong)
+				{
+					const float FX=FMath::Clamp(float(Flag.X/U),115.f,W()-115.f);
+					const float FY=FMath::Clamp(float(Flag.Y/U),H()*.30f,H()*.60f);
+					Rounded(FX-96,FY-40,192,62,Ink);
+					Text(FString::Printf(TEXT("FINISH  %.0f m"),Race.Route.Length-Done),FX,FY-34,23,Cream,EFace::Heavy,EAlign::Centre);
+					for(int32 K=0;K<32;++K) Fill(FX-96+12*(K%16),FY+6+8*(K/16),12,8,(K+K/16)%2 ? Cream : Ink);
+				}
+			}
+		}
+		else if(Race.Result>0)
+		{
+			Rounded(Centre-306,32,612,144,Ink);
+			Text(Race.Won?TEXT("VICTORY"):TEXT("SECOND PLACE"),Centre,39,40,Race.Won?Gold:Cream,EFace::Heavy,EAlign::Centre);
+			Text(Fmt(Race.Time)+TEXT("   /   ")+Race.Route.Destination+(!Race.Won ? FString::Printf(TEXT("   /   +%.2f s"),Race.Time-Race.OpponentTime) : FString(Race.Record?TEXT("   /   Personal best"):TEXT(""))),Centre,96,23,Cream,EFace::Bold,EAlign::Centre);
+			Text(TEXT("J   Rematch      /      Keep driving for free roam"),Centre,136,18,Gold,EFace::Bold,EAlign::Centre);
+		}
+		else if(Car->LocalTown>=0 && Car->LocalDriver>=0)
+		{
+			int32 Offered=0; bool Down=false; Car->SprintOffer(Offered,Down);
+			const auto Run=RVSprint::Course(Offered,Down);
+			const auto& Driver=RVSprint::Driver(Car->LocalDriver);
+			Rounded(W()-456,110,414,112,Ink);
+			Fill(W()-456,120,5,92,Red);
+			Text(FString(Driver.Name)+TEXT("   /   ")+Driver.Style,W()-434,120,20,Gold,EFace::Heavy);
+			Text(Run.Destination+FString::Printf(TEXT("   %.1f km"),Run.Length/1000),W()-434,151,24,Cream,EFace::Heavy);
+			Text(TEXT("J  Challenge     K  Rival     L  Route"),W()-434,190,18,Cream,EFace::Bold);
+		}
+	}
 	if(bRoam && Car->GPS.Active())
 	{
 		const auto& Nav=Car->GPS;
@@ -693,7 +759,8 @@ void ARVHUD::DrawDriving()
 		Text(Nav.Turn,60,39,38,Cream,EFace::Heavy);
 		Text(Nav.Next>999 ? FString::Printf(TEXT("%.1f km"),Nav.Next/1000) : FString::Printf(TEXT("%.0f m"),Nav.Next),460,44,31,Aqua,EFace::Heavy,EAlign::Right);
 		Text(Nav.Name,60,91,Nav.Name.Len()>16?17:21,Gold,EFace::Bold);
-		if(T.bRegion) Text(TEXT("G  Town    [ ]  Stop    Del  Clear    F6  Map"),44,153,18,Cream,EFace::Bold,EAlign::Left,true);
+		if(Race.Active) Text(TEXT("R  Restart     J  Retire"),44,153,18,Cream,EFace::Bold,EAlign::Left,true);
+		else if(T.bRegion) Text(TEXT("G  Town    [ ]  Stop    Del  Clear    F6  Map"),44,153,18,Cream,EFace::Bold,EAlign::Left,true);
 		Text(FString::Printf(TEXT("%.2f km   %d min"),Nav.Left/1000,FMath::Max(1,FMath::CeilToInt32(Nav.Seconds/60))),460,92,19,Cream,EFace::Bold,EAlign::Right);
 	}
 	else if (bRoam && T.bRegion && (!T.InTown(P.S) || T.District(P.S)>=0))
@@ -774,7 +841,7 @@ void ARVHUD::DrawDriving()
 	if (!bNow) return;
 	DrawHazard();
 	const FRVScore& Sc = Car->Score;
-	const float Top = H() * .16f;
+	const float Top = H() * ((Race.Active||Race.Result>0)?.22f:.16f);
 	if (Sc.Points > 0)
 	{
 		Text(FString::Printf(TEXT("%d"), int32(Sc.Points)), W() / 2, Top, 56, Cream, EFace::Heavy, EAlign::Centre, true);
@@ -871,7 +938,7 @@ void ARVHUD::DrawRadio()
 	const double Since = Car->Now() - Car->RadioShown;
 	if (Since > 5.5 || Car->Screen != ERVScreen::Driving) return;
 	const float A = float(FMath::Clamp(Since * 5, 0.0, 1.0) * FMath::Clamp((5.5 - Since) * 2, 0.0, 1.0)), Wide = 400;
-	const float X = W() - Wide - 40 + (1 - A) * 40, Y = 100;
+	const float X = W() - Wide - 40 + (1 - A) * 40, Y = Car->Roaming() && Car->LocalTown>=0 && !Car->Sprint.Active ? 238 : 100;
 	const int32 On = Car->Radio.Station();
 	Slab(X, Y, Wide, 84, Fade(Ink, A));
 	Picture(TEXT("i-radio"), X + 28, Y + 20, 44, 44, Fade(On < 0 ? Dim : Gold, A));
@@ -1100,21 +1167,22 @@ void ARVHUD::DrawRoads()
 	const float X = 78, Wide = 640;
 	Picture(TEXT("fade"), 0, 0, 1300, H(), FLinearColor(.004f, .006f, .012f, .97f));
 	Fill(0, 0, W(), H(), FLinearColor(.004f, .006f, .012f, .45f));
-	Heading(Car->bNetwork ? TEXT("Free roam   /   Linked towns") : TEXT("Races   /   Western Ghats"), Car->bNetwork ? TEXT("Ghat network") : TEXT("Choose a road"), X, 54);
+	Heading(Car->bSprintPicker?TEXT("Races   /   Town to town"):Car->bNetwork ? TEXT("Free roam   /   Linked towns") : TEXT("Races   /   Western Ghats"), Car->bSprintPicker ? TEXT("Town sprints") : Car->bNetwork ? TEXT("Ghat network") : TEXT("Choose a road"), X, 54);
 	List(X, 160, Wide, 66, true);
 	Keys({{TEXT("W S"), TEXT("Road")}, {TEXT("A D"), TEXT("Direction")}}, X + (Car->bNetwork ? 770 : 520), H() - 82);
 	if (Car->bNetwork) Button(TEXT("Start in town"),TEXT("F"),X+368,H()-83,244,Ink,ERVHit::Travel);
-	Button(Car->bNetwork ? TEXT("Drive") : TEXT("Select"), TEXT("Enter"), X, H() - 83, 200, Red, ERVHit::Accept);
+	Button(Car->bSprintPicker ? TEXT("Race") : Car->bNetwork ? TEXT("Drive") : TEXT("Select"), TEXT("Enter"), X, H() - 83, 200, Red, ERVHit::Accept);
 	Button(TEXT("Back"), TEXT("Esc"), X + 206, H() - 83, 150, FLinearColor(.05f, .06f, .085f, .95f), ERVHit::Cancel);
 
 	const int32 On = FMath::Clamp(Car->MenuIndex, 0, FRVTrack::Ghats().Num() - 1);
 	const FRVGhat& G = FRVTrack::Ghats()[On];
-	const TArray<FVector>& Line = FRVTrack::Shape(On);
+	const auto Course=RVSprint::Course(On,Car->bWantDown);
+	const TArray<FVector>& Line = Car->bSprintPicker?RVSprint::Preview(On):FRVTrack::Shape(On);
 	const float PX = X + Wide + 60, PW = FMath::Min(860.f, W() - PX - 60), PY = 160, PH = H() - PY - 110, MapH = PH - 330;
 	Rounded(PX, PY, PW, PH, FLinearColor(.006f, .008f, .014f, .8f));
 	Text(G.Name, PX + 34, PY + 22, 40, Cream, EFace::Heavy);
 	Text(G.Code, PX + PW - 34, PY + 36, 19, Gold, EFace::Bold, EAlign::Right);
-	Wrap(Car->bNetwork ? FString(Car->bWantDown ? G.Top : G.Foot) + TEXT("   >   ") + (Car->bWantDown ? G.Foot : G.Top) : FString(G.About), PX + 36, PY + 76, PW - 70, 20, Dim);
+	Wrap(Car->bSprintPicker ? FString(Car->bWantDown?G.Top:G.Foot)+TEXT("   >   ")+Course.Destination+TEXT("     /     ")+RVSprint::Driver(Course.From).Name+TEXT("   -   ")+RVSprint::Driver(Course.From).Style : Car->bNetwork ? FString(Car->bWantDown ? G.Top : G.Foot) + TEXT("   >   ") + (Car->bWantDown ? G.Foot : G.Top) : FString(G.About), PX + 36, PY + 76, PW - 70, 20, Dim);
 	if (Line.Num() > 2)
 	{
 		FVector2D Lo(1e9, 1e9), Hi(-1e9, -1e9);
@@ -1146,8 +1214,8 @@ void ARVHUD::DrawRoads()
 			const float Part = float((Line[Car->bWantDown ? Line.Num() - 1 - k : k].Z - Low) / FMath::Max(1.0, High - Low));
 			Fill(CX + CW * i / 160, CY + CH - 6 - (CH - 6) * Part, CW / 160 + .6f, 6 + (CH - 6) * Part, FMath::Lerp(FLinearColor(.16f, .02f, .035f, .9f), Red, Part));
 		}
-		const double Best = Car->Profile.Best(FRVTrack::KeyOf(On, Car->bWantDown));
-		const TPair<FString, FString> Facts[] = {{TEXT("Length"), FString::Printf(TEXT("%.2f km"), G.Km)}, {TEXT("Lowest"), FString::Printf(TEXT("%.0f m"), Low)}, {TEXT("Highest"), FString::Printf(TEXT("%.0f m"), High)}, {TEXT("Your best"), Best > 0 ? Fmt(Best) : FString(TEXT("Not driven"))}};
+		const double Best = Car->Profile.Best(Car->bSprintPicker ? Course.Key : FRVTrack::KeyOf(On, Car->bWantDown));
+		const TPair<FString, FString> Facts[] = {{TEXT("Length"), FString::Printf(TEXT("%.2f km"), Car->bSprintPicker?Course.Length/1000.:G.Km)}, {TEXT("Lowest"), FString::Printf(TEXT("%.0f m"), Low)}, {TEXT("Highest"), FString::Printf(TEXT("%.0f m"), High)}, {TEXT("Your best"), Best > 0 ? Fmt(Best) : FString(TEXT("Not driven"))}};
 		for (int32 i = 0; i < 4; ++i)
 		{
 			const float FX = CX + CW * i / 4;

@@ -11,6 +11,7 @@
 #include "RVStage.h"
 #include "RVWheel.h"
 #include "RVCity.h"
+#include "RVSprint.h"
 #include "RVCar.generated.h"
 
 class UProceduralMeshComponent;
@@ -30,7 +31,7 @@ class UFont;
 UENUM()
 enum class ERVScreen : uint8 { Title, Driving, Paused, Finished, Garage, Settings, Wardrobe, Lobby, Roads, Legends, Career, Roam };
 
-enum class ERVRow : uint8 { Start, Friends, Car, Garage, Driver, Settings, Quit, Resume, Restart, Menu, Option, Defaults, Back, Part, Look, Shuffle, Keep, Host, Join, Code, Ready, Leave, Nearby, Paste, Name, Road, Ghat, Board, Legend, Replay, Roam, Place,
+enum class ERVRow : uint8 { Sprint, Retire, Start, Friends, Car, Garage, Driver, Settings, Quit, Resume, Restart, Menu, Option, Defaults, Back, Part, Look, Shuffle, Keep, Host, Join, Code, Ready, Leave, Nearby, Paste, Name, Road, Ghat, Board, Legend, Replay, Roam, Place,
 	Mode, Network, DriftRace, CleanRace, Career, Daily, Contract, Condition, Info, NewCar, UsedCar, Repair, Service, FixAll, Grow, Sell, Special, Paintwork };
 struct FRVMenuRow
 {
@@ -97,6 +98,14 @@ public:
 	void PanelDamage();
 	void StartSolo();
 	// Free roam: the town with no clock and no finish. Which place it began at, -1 when not roaming.
+	FRVSprint Sprint;
+	bool bSprintPicker=false, bReturnTrip=false;
+	int32 LocalDriver=-1,LocalTown=-1,Dressed=-1;
+	void StartSprint(int32 Road,bool Down,int32 Driver);
+	void StopSprint();
+	void SprintTick(float Dt);
+	void SprintOffer(int32& Road,bool& Down) const;
+	void SprintFinish();
 	bool bRacePicker = false, bNetwork = false;
 	int32 Challenge = 0; // 1 drift, 2 clean sprint
 	int32 DriftGoal() const;

@@ -191,6 +191,7 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 			auto& Road = Add(ERVRow::Road, TEXT("Choose road"), TEXT("i-road"), TEXT("Change the pass and direction."));
 			Road.Value = FRVTrack::Get().Info().Name; Road.bPlain = true;
 			Add(ERVRow::Start, Option(RVOpt::PracticeKm) ? TEXT("Practice") : TEXT("Time trial"), TEXT("i-time"), TEXT("Race your best time. Set a practice start in Settings."));
+			Add(ERVRow::Sprint,TEXT("Town sprints"),TEXT("i-rival"),TEXT("Race a local driver between towns on the connected roads."));
 			Add(ERVRow::Board, TEXT("Ghat Legends"), TEXT("i-rival"), TEXT("Challenge twelve local rivals on their home passes.")).Value = FString::Printf(TEXT("#%d"), Place());
 			Rows.Last().bPlain = true;
 			Add(ERVRow::DriftRace, TEXT("Drift attack"), TEXT("i-drive"), TEXT("Chain slides and bank the target score before the finish."));
@@ -211,9 +212,10 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 	case ERVScreen::Paused:
 		Add(ERVRow::Resume, TEXT("Resume"), TEXT("i-drive"));
 		if (!Racing() && Stage.Tape.Num()>2) Add(ERVRow::Replay, TEXT("Watch replay"), TEXT("i-time"));
-		if (Roaming()) Add(ERVRow::Network, TEXT("Ghat network"), TEXT("i-road"));
-		if (Roaming() && FRVTrack::Get().Town > 0 && FRVTrack::Get().District(P.S)<0 && FRVTrack::Get().InTown(P.S)) Add(ERVRow::Roam, TEXT("GPS & fast travel"), TEXT("i-road"));
-		if (!Racing() || Foe >= 0) Add(ERVRow::Restart, Roaming() ? TEXT("Back to the start") : TEXT("Restart"), TEXT("i-time"));
+		if (Sprint.Active) Add(ERVRow::Retire,TEXT("End sprint"),TEXT("i-road"));
+		else if (Roaming()) Add(ERVRow::Network, TEXT("Ghat network"), TEXT("i-road"));
+		if (!Sprint.Active && Roaming() && FRVTrack::Get().Town > 0 && FRVTrack::Get().District(P.S)<0 && FRVTrack::Get().InTown(P.S)) Add(ERVRow::Roam, TEXT("GPS & fast travel"), TEXT("i-road"));
+		if (!Racing() || Foe >= 0) Add(ERVRow::Restart, Sprint.Active ? TEXT("Restart sprint") : Roaming() ? TEXT("Back to the start") : TEXT("Restart"), TEXT("i-time"));
 		{ FRVMenuRow& R = Add(ERVRow::Option, TEXT("Radio"), TEXT("i-radio")); R.Index = RVOpt::Radio; R.Value = RVSettings::Text(RVOpt::Radio, Option(RVOpt::Radio)); }
 		Add(ERVRow::Settings, TEXT("Settings"), TEXT("i-settings"));
 		if (Foe >= 0) Add(ERVRow::Board, TEXT("Leave the race"), TEXT("i-rival")); else if (Racing()) Add(ERVRow::Leave, TEXT("Leave the race"), TEXT("i-friends")); else Add(ERVRow::Menu, TEXT("Main menu"), TEXT("i-garage"));
@@ -271,7 +273,7 @@ TArray<FRVMenuRow> ARVCar::MenuRows() const
 			FRVMenuRow& R = Add(ERVRow::Ghat, FRVTrack::Ghats()[g].Name);
 			R.Index = g;
 			if (g == MenuIndex) R.Value = FRVTrack::WayOf(g, bWantDown);
-			else { const double A = Profile.Best(FRVTrack::KeyOf(g, bWantDown)); if (A > 0) { R.Value = RV::Clock(A); R.bPlain = true; } }
+			else { const double A = Profile.Best(bSprintPicker ? RVSprint::Course(g,bWantDown).Key : FRVTrack::KeyOf(g, bWantDown)); if (A > 0) { R.Value = RV::Clock(A); R.bPlain = true; } }
 		}
 		break;
 	case ERVScreen::Roam:
@@ -468,6 +470,8 @@ void ARVCar::ChooseMenu(int32 Step)
 	case ERVRow::Start: if (!Step) Through(FRVTrack::Get().Info().Name, [this] { StartSolo(); }); break;
 	case ERVRow::Career: OpenCareer(); break;
 	case ERVRow::Mode: bRacePicker = true; MenuIndex = 1; break;
+	case ERVRow::Retire: StopSprint(); Resume(); Message(TEXT("Sprint ended")); break;
+	case ERVRow::Sprint: OpenRoads(); bSprintPicker=true; break;
 	case ERVRow::Network: Junction(false); break;
 	case ERVRow::DriftRace:
 	case ERVRow::CleanRace:
@@ -494,6 +498,15 @@ void ARVCar::ChooseMenu(int32 Step)
 	case ERVRow::Ghat:
 		if (Step && Step!=2) { bWantDown = !bWantDown; break; }
 		WantGhat = Row.Index;
+		if(bSprintPicker)
+		{
+			bSprintPicker=false; bRacePicker=false;
+			const int32 Road=WantGhat; const bool Down=bWantDown;
+			OpenRoad(FRVTrack::TownGhat(),false,[this,Road,Down]{
+				StartSprint(Road,Down,RVSprint::Course(Road,Down).From);
+			},true);
+			break;
+		}
 		if (bNetwork)
 		{
 			bNetwork = false;
@@ -526,7 +539,7 @@ void ARVCar::ChooseMenu(int32 Step)
 	case ERVRow::Look: StepLook(Row.Index, Go); break;
 	case ERVRow::Resume: Resume(); break;
 	case ERVRow::Replay: if (!Step) Watch(); break;
-	case ERVRow::Restart: if (Foe >= 0) StartLegend(Foe); else if (!Racing()) StartSolo(); break;
+	case ERVRow::Restart: if(Sprint.Active) StartSprint(Sprint.Road,Sprint.Down,Sprint.Driver); else if (Foe >= 0) StartLegend(Foe); else if (!Racing()) StartSolo(); break;
 	case ERVRow::Menu:
 		if (FRVTrack::Get().bRegion)
 		{
@@ -586,7 +599,7 @@ void ARVCar::Junction(bool bArrival, bool bReverse)
 void ARVCar::OpenRoads()
 {
 	const FRVTrack& T = FRVTrack::Get();
-	RoadsFrom = Screen;
+	bSprintPicker=false; RoadsFrom = Screen;
 	WantGhat = T.Ghat; bWantDown = T.bDown;
 	Screen = ERVScreen::Roads;
 	MenuIndex = WantGhat;
@@ -611,7 +624,7 @@ void ARVCar::Back()
 	case ERVScreen::Lobby: LeaveLobby(); ToTitle(); break;
 	case ERVScreen::Legends: Screen = ERVScreen::Title; MenuIndex = 0; break;
 	case ERVScreen::Title: bRacePicker = false; MenuIndex = 0; break;
-	case ERVScreen::Roads: bNetwork = false; Screen = RoadsFrom; MenuIndex = 0; break;
+	case ERVScreen::Roads: bSprintPicker=false; bNetwork = false; Screen = RoadsFrom; MenuIndex = 0; break;
 	case ERVScreen::Roam: RoamRow = MenuIndex; Screen = bGPSMap ? ERVScreen::Driving : RoamFrom; MenuIndex = 1; break;
 	default: break;
 	}
@@ -652,6 +665,23 @@ void ARVCar::HandleKeys(APlayerController* PC)
 	MouseKeys(PC);
 	if(bReplay) return;
 	if (Screen==ERVScreen::Roads && bNetwork && (Hit(EKeys::F) || Hit(EKeys::Gamepad_FaceButton_Top))) { ChooseMenu(2); return; }
+	if(Roaming() && Screen==ERVScreen::Driving && FRVTrack::Get().bRegion)
+	{
+		if(Sprint.Active)
+		{
+			if(Hit(EKeys::J)) { StopSprint(); Message(TEXT("Sprint ended")); return; }
+			if(Hit(EKeys::Tab)||Hit(EKeys::G)||Hit(EKeys::F6)||Hit(EKeys::Delete)||Hit(EKeys::LeftBracket)||Hit(EKeys::RightBracket)) return;
+		}
+		else if(Hit(EKeys::J)||Hit(EKeys::K)||Hit(EKeys::L))
+		{
+			if(Sprint.Result>0) { if(Hit(EKeys::J)) StartSprint(Sprint.Road,Sprint.Down,Sprint.Driver); else Sprint.Result=0; return; }
+			if(LocalTown<0) { Message(TEXT("Enter a town to challenge a local driver")); return; }
+			if(Hit(EKeys::K)) LocalDriver=(LocalDriver+1)%8;
+			else if(Hit(EKeys::L)) bReturnTrip=!bReturnTrip;
+			else { int32 Road=0; bool Down=false; SprintOffer(Road,Down); StartSprint(Road,Down,LocalDriver); }
+			return;
+		}
+	}
 	if (Roaming() && Screen==ERVScreen::Driving && Hit(EKeys::Tab)) { Junction(false); return; }
 	if (Roaming() && Screen==ERVScreen::Driving && FRVTrack::Get().bRegion)
 	{
@@ -700,7 +730,7 @@ void ARVCar::HandleKeys(APlayerController* PC)
 		if (Hit(EKeys::X) || Hit(EKeys::Gamepad_DPad_Right)) TurnDial(1);
 		if (Hit(EKeys::Z) || Hit(EKeys::Gamepad_DPad_Left)) TurnDial(-1);
 		if ((Hit(EKeys::B) || Hit(EKeys::Gamepad_DPad_Up)) && Radio.Station() >= 0) { Radio.Skip(); RadioShown = Now(); }
-		if (Hit(EKeys::R) || Hit(EKeys::Gamepad_FaceButton_Left)) { if (Foe >= 0) StartLegend(Foe); else if (!Racing()) StartSolo(); }
+		if (Hit(EKeys::R) || Hit(EKeys::Gamepad_FaceButton_Left)) { if(Sprint.Active) StartSprint(Sprint.Road,Sprint.Down,Sprint.Driver); else if (Foe >= 0) StartLegend(Foe); else if (!Racing()) StartSolo(); }
 		if (Hit(EKeys::M) || Hit(EKeys::Gamepad_Special_Left))
 		{
 			if (P.bManual) { RVDrive::Automatic(P); Message(TEXT("Automatic \u00B7 hold S at rest for reverse")); }
