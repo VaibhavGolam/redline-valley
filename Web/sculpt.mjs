@@ -131,6 +131,13 @@ export function coachwork(add,{paint,trim,glass,chrome},compact=false,style='sed
    [1.39+extra*.7,.778,-1.824,.651],[1.512+extra,.744,-1.741,.491],[1.563+extra,.699,-1.622,.384],
    [1.59+extra,.62,-1.478,.26],[1.604+extra,.39,-1.28,.109],[1.61+extra,.001,-.6,-.599])
  }
+ // Compact notchback with a tall passenger cell and short, high deck.
+ if(style==='sedan'&&!compact){
+  rows.splice(9,12,[.918,.937,-2.086,1.84],[.972,.91,-2.044,1.55],[1.005,.88,-1.958,1.27],
+   [1.028,.851,-1.807,1.142],[1.05,.836,-1.713,1.07],[1.197,.789,-1.49,.842],
+   [1.367,.73,-1.22,.541],[1.474,.686,-.999,.353],[1.522,.633,-.803,.177],
+   [1.548,.545,-.64,.09],[1.565,.355,-.539,-.015],[1.571,.001,-.27,-.268])
+ }
  const skin=loft(rows)
  const canopy=(u,v)=>skin(u,(12+8*v)/20)
  const segments=compact?72:224

@@ -207,7 +207,7 @@ TArray<ARVWorld::FStep> ARVWorld::BuildSteps()
 	TArray<FStep> Steps;
 	if (!FRVTrack::Get().IsValid()) return Steps;
 	Steps.Add({FString::Printf(TEXT("Laying %.0f km of road"), FRVTrack::Get().Length() / 1000), [this] { Clear(); MeasureTown(); IndexRoad(); FindPads(); FindFalls(); FindHazards(); BuildRoad(); }});
-	if (FRVTrack::Get().Town > 0) Steps.Add({TEXT("Building Sawantwadi"), [this] { ARVTraffic::Survey(this); BuildTown(); }});
+	if (FRVTrack::Get().Town > 0) Steps.Add({FRVTrack::Get().bRegion ? TEXT("Building eight towns") : TEXT("Building Sawantwadi"), [this] { ARVTraffic::Survey(this); BuildTown(); }});
 	Steps.Add({TEXT("Raising the hills"), [this] { BuildTerrain(); }});
 	Steps.Add({TEXT("Planting the forest"), [this] { BuildFalls(); CommitPlants(); BuildHazards(); }});
 	Steps.Add({TEXT("Letting the traffic out"), [this] { SpawnTraffic(); }});
@@ -682,7 +682,7 @@ void ARVWorld::FindPads()
 	// Placed by hand along Amboli's 15 km; the other roads get them at the same intervals.
 	TArray<FWant> Wants = {FWant{620, 0}, FWant{1900, 2}, FWant{3350, 1}, FWant{4460, 2}, FWant{5600, 0}, FWant{6900, 1}, FWant{8190, 0}, FWant{9630, 2}, FWant{11000, 1}, FWant{12500, 0}, FWant{13500, 2}, FWant{14200, 1}};
 	for (double S = 15400, Kind = 0; S < T.Length() - 600; S += 1250, Kind = Kind + 1) Wants.Add({S, int32(Kind) % 3});
-	Wants.RemoveAll([&](const FWant& W) { return W.S > T.Length() - 500 || (T.Town > 0 && T.Out(W.S) < T.Town + 400); });
+	Wants.RemoveAll([&](const FWant& W) { return T.InTown(W.S) || W.S > T.Length() - 500 || (T.Town > 0 && T.Out(W.S) < T.Town + 400); });
 	for (const FWant& Want : Wants)
 	{
 		const double Long = Want.Kind == 1 ? 20 : 16;
@@ -811,6 +811,7 @@ void ARVWorld::BuildRoad()
 	for (const double Start : Starts)
 	{
 		const double MidS = Start + 80;
+		if (T.bRegion && (Start+160 > L-150 || T.Hubs.ContainsByPredicate([&](const auto& H){return FMath::Abs(MidS-H.Centre)<440.;}))) continue;
 		const FVector2D MidC = T.At(MidS);
 		const FVector Origin = ToUE(MidC.X, T.Height(MidS), MidC.Y);
 		auto P = [&](double X, double Y, double Z) { return ToUE(X, Y, Z) - Origin; };
@@ -925,7 +926,7 @@ void ARVWorld::BuildRoad()
 			FVector At, Up; double Slope; FVector2D Q;
 			auto Clear = [&]() { double D, Y; bool bPad; Level(Q.X, Q.Y, 0, &bPad); return !bPad && (!Nearest(Q.X, Q.Y, D, Y) || D > 5.35); };
 			static const TCHAR* GrassNames[] = {TEXT("grass_0"), TEXT("grass_1"), TEXT("grass_2")};
-			for (int32 i = 0; i < 1300; ++i)
+			for (int32 i = 0; i < (T.bRegion ? 340 : 1300); ++i)
 			{
 				Spot(5.45, i % 3 ? 10.5 : 19, At, Slope, Q, Up);
 				if (Slope > 1.35 || !Clear() || ValueNoise(Q.X / 7.0, Q.Y / 7.0) < .2f) continue;
@@ -943,7 +944,7 @@ void ARVWorld::BuildRoad()
 				{TEXT("pachira_aquatica_01_0"), TEXT("pachira_aquatica_01_1"), 34, 7.6, 25, 1.5, .6f, 1.3f},
 			};
 			for (const FMix& M : Blend)
-				for (int32 i = 0; i < M.Count; ++i)
+				for (int32 i = 0; i < (T.bRegion ? M.Count/2 : M.Count); ++i)
 				{
 					Spot(M.U0, M.U1, At, Slope, Q, Up);
 					// Nothing tall between the title screen's camera and the car.
@@ -1077,7 +1078,7 @@ void ARVWorld::BuildRoad()
 		}
 
 		// Finish gantry at the top of the ghat.
-		if (Start <= L && Start + 160 > L)
+		if (!T.bRegion && Start <= L && Start + 160 > L)
 		{
 			const FVector2D C = T.At(L);
 			const double A = T.Angle(L), Y = T.Height(L);
@@ -1092,8 +1093,64 @@ void ARVWorld::BuildRoad()
 			for (int32 Side = -1; Side <= 1; Side += 2)
 				Steel.Box(FTransform(Rot, P(C.X + FMath::Cos(A) * 6.2 * Side, Y + 3, C.Y - FMath::Sin(A) * 6.2 * Side)), FVector(30, 30, 600), FLinearColor(.3f, .31f, .32f));
 			Props.Box(FTransform(Rot, P(C.X, Y + 5.4, C.Y)), FVector(35, 1300, 130), Hex(0xc81f30));
+			UTextRenderComponent* Sign = NewObject<UTextRenderComponent>(this);
+			Sign->SetupAttachment(GetRootComponent());
+			Sign->SetMobility(EComponentMobility::Movable);
+			Sign->SetRelativeLocationAndRotation(Origin + P(C.X,Y+5.4,C.Y) + Rot.RotateVector(FVector(-20,0,0)), FRotator(0,Rot.Yaw+180,0));
+			Sign->SetText(FText::FromString(FString(T.bDown ? T.Info().Foot : T.Info().Top).ToUpper()));
+			Sign->SetHorizontalAlignment(EHTA_Center);
+			Sign->SetVerticalAlignment(EVRTA_TextCenter);
+			Sign->SetWorldSize(72);
+			Sign->SetCastShadow(false);
+			Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Sign->SetCullDistance(18000);
+			Sign->RegisterComponent();
+			AddInstanceComponent(Sign);
+			Letters.Add(Sign);
 		}
 
+		// Market streets at pass gates. Batch the shopfronts into the road
+		// section so there are no new actors or per-frame updates.
+		for (double S = Start + 8; !T.bRegion && S < Start + 160; S += 16)
+		{
+			if (S < 10 || S > L-10 || (T.Town > 0 && T.Out(S) < T.Town+200)) continue;
+			const bool Summit = T.Info().Second && FMath::Abs(S - L*.5) < 130;
+			if (!Summit && FMath::Min(S,L-S) > 245) continue;
+			const FString City = Summit ? TEXT("Gaganbawada") : ((S < L*.5) != T.bDown ? T.Info().Foot : T.Info().Top);
+			const auto Centre = T.At(S);
+			const double A = T.Angle(S), Y = T.Height(S);
+			for (int32 Side : {-1,1})
+			{
+				const double X = Centre.X + Side*13*FMath::Cos(A), Z = Centre.Y - Side*13*FMath::Sin(A);
+				double Gap = 0, Elev = 0;
+				if (!Nearest(X,Z,Gap,Elev) || Gap < 12 || PadAt(S, Side) || Rise(S,Side) > 4) continue;
+				FRandomStream Village(int32(GetTypeHash(City) ^ uint32(S*3+Side)));
+				const int32 Floors = Village.RandRange(1,3);
+				const double H = Floors*3.1;
+				const FRotator Face(0,YawDeg(A),0);
+				auto Block = [&](double Along, double AcrossRoad, double Up, double W, double D, double Tall, uint32 Color)
+				{
+					const FVector Pos = P(X,Y,Z) + Face.RotateVector(FVector(Along, -Side*AcrossRoad, Up)*100.);
+					Props.Box(FTransform(Face, Pos), FVector(W,D,Tall)*100., Hex(Color));
+				};
+				static constexpr uint32 Paints[] = {0xe5b879,0x84b8ac,0xe1cda5,0xcb825c,0x87a7c2};
+				const uint32 Tint = Paints[Village.RandRange(0,4)];
+				Block(0,0,-5,10,7.8,11,0x67534b);
+				Block(0,0,H*.5+.4,9.6,7,H,Tint);
+				Block(0,0,H+.53,10.2,7.6,.28,0x923f29);
+				Block(0,-4,2.95,10,1.7,.2,Side>0 ? 0xc53526 : 0x157170);
+				Block(0,-4,.28,10,2,.36,0xb89b80);
+				for (int32 Floor = 0; Floor < Floors; ++Floor)
+				{
+					for (int32 Bay = -1; Bay <= 1; ++Bay)
+					{
+						Block(Bay*3,-3.54,1.63+Floor*3.1,Floor ? 1.5 : 2.56,.14,Floor ? 1.5 : 2.32,0x233238);
+						Block(Bay*3,-3.65,1.63+Floor*3.1,.09,.15,1.55,0xbca079);
+					}
+					if (Floor) Block(0,-3.74,.82+Floor*3.1,9.7,.65,.16,0xffebc3);
+				}
+			}
+		}
 		NewPiece(Origin, false, {{&Road, RoadMat}, {&Marks, PropMat}});
 		NewPiece(Origin, false, {{&Ground, LandMat}}); // its edges would draw dark seams on the hillside; the terrain below shades instead
 		NewPiece(Origin, true, {{&Props, PropMat}, {&Steel, SteelMat}, {&Stone, StoneMat}, {&Concrete, ConcreteMat}});
@@ -1123,7 +1180,7 @@ void ARVWorld::BuildTerrain()
 	TSet<int64> Corridor;
 	for (int32 i = 0; i < TilesX; ++i)
 		for (int32 j = 0; j < TilesZ; ++j)
-			if (RoadDistance(BX0 + (i + .5) * Tile, BZ0 + (j + .5) * Tile) < 600 + Tile * .71) Corridor.Add(CellKey(i, j));
+			if (RoadDistance(BX0 + (i + .5) * Tile, BZ0 + (j + .5) * Tile) < (T.bRegion ? 365 : 600) + Tile * .71) Corridor.Add(CellKey(i, j));
 
 	for (const int64 Key : Corridor)
 	{
@@ -1132,7 +1189,7 @@ void ARVWorld::BuildTerrain()
 		const FVector Origin = ToUE(OX + Tile / 2, 0, OZ + Tile / 2);
 		// Finer between the houses, where the ground is seen from close by.
 		const bool bTown = T.Town > 0 && [&] { for (double A = 0; A <= Tile; A += 40) for (double B = 0; B <= Tile; B += 40) if (TownShare(OX + A, OZ + B) > 0) return true; return false; }();
-		const int32 NC = bTown ? 128 : 64;
+		const int32 NC = T.bRegion ? (bTown ? 80 : 32) : bTown ? 128 : 64;
 		const double Cell = Tile / NC;
 		const int32 W = NC + 3;
 		TArray<double> H; H.SetNum(W * W);
@@ -1190,7 +1247,7 @@ void ARVWorld::BuildTerrain()
 		// Forest: dense by the road, thinner further out, open on the plateau.
 		FRandomStream Rng(int32(Key % 2147483647));
 		const double Near = FMath::Min(FMath::Min(D00, D10), FMath::Min(D01, D11));
-		const double Gap = Near < 230 ? 8.5 : 13;
+		const double Gap = T.bRegion ? (Near < 230 ? 12. : 22.) : Near < 230 ? 8.5 : 13;
 		for (double Z = OZ + Gap / 2; Z < OZ + Tile; Z += Gap)
 			for (double X = OX + Gap / 2; X < OX + Tile; X += Gap)
 			{

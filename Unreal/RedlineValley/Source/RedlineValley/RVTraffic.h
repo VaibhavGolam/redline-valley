@@ -91,6 +91,9 @@ private:
 		UStaticMeshComponent* Rider=nullptr;
 	};
 	TArray<FBusRoute> Routes;
+	struct FLanePlan { TArray<FVector> Points; TArray<double> Stops; };
+	TArray<TArray<FLanePlan>> DistrictLanes;
+	int32 ActiveDistrict = -1;
 	void BuildServices();
 	void RunServices(const FRVCarState& P,const FScene& Now,float Dt,bool bRun);
 	double CityLimit(const FMover& F,double Want) const;

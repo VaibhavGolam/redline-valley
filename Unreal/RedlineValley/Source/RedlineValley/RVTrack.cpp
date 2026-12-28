@@ -13,15 +13,15 @@ const TArray<FRVGhat>& FRVTrack::Ghats()
 {
 	// The same roads as the web game (Web/routes.mjs), from OpenStreetMap.
 	static const TArray<FRVGhat> All = {
-		{TEXT("amboli"), TEXT("Amboli Ghat"), TEXT("amboli"), TEXT("Sawantwadi side"), TEXT("Amboli"), TEXT("SH 180"), 15.01, 69, 724, TEXT("Where it all began: a long, even climb through the forest.")},
-		{TEXT("kumbharli"), TEXT("Kumbharli Ghat"), TEXT("kumbharli"), TEXT("Pophali"), TEXT("Koynanagar"), TEXT("NH 166E"), 11.94, 125, 724, TEXT("Short and steep, with very tight hairpins.")},
-		{TEXT("varandha"), TEXT("Varandha Ghat"), TEXT("varandha"), TEXT("Mahad"), TEXT("Bhor"), TEXT("NH 965DD"), 15.05, 51, 795, TEXT("The biggest climb, and the most hairpins of all.")},
-		{TEXT("karul"), TEXT("Karul Ghat"), TEXT("gaganbawada"), TEXT("Vaibhavwadi"), TEXT("Gaganbawada"), TEXT("NH 166G"), 11.29, 138, 620, TEXT("Quick stretches along the cliff, then sudden hairpins.")},
+		{TEXT("amboli"), TEXT("Amboli Ghat"), TEXT("amboli"), TEXT("Amboli Road"), TEXT("Amboli Nagar"), TEXT("SH 180"), 10.08, 157, 656, TEXT("Where it all began: a long, even climb through the forest.")},
+		{TEXT("kumbharli"), TEXT("Kumbharli Ghat"), TEXT("kumbharli"), TEXT("Pophali"), TEXT("Amba Heights"), TEXT("NH 166E"), 10.15, 216, 724, TEXT("Short and steep, with very tight hairpins.")},
+		{TEXT("varandha"), TEXT("Varandha Ghat"), TEXT("varandha"), TEXT("Sawantwadi"), TEXT("Mulshi Hills"), TEXT("NH 965DD"), 10.1, 330, 795, TEXT("Late braking and linked hairpins near the ridge.")},
+		{TEXT("karul"), TEXT("Karul Ghat"), TEXT("gaganbawada"), TEXT("Amboli Nagar"), TEXT("Gaganbawada"), TEXT("NH 166G"), 10.15, 153, 620, TEXT("Quick stretches along the cliff, then sudden hairpins.")},
 		{TEXT("bhuibawada"), TEXT("Bhuibawada Ghat"), TEXT("gaganbawada"), TEXT("Bhuibawada"), TEXT("Gaganbawada"), TEXT("SH 114"), 10.14, 129, 620, TEXT("Karul's quieter neighbour: narrow bends one after another.")},
-		{TEXT("gaganbawada"), TEXT("Gaganbawada Link"), TEXT("gaganbawada"), TEXT("Karul"), TEXT("Bhuibawada"), TEXT("NH 166G and SH 114"), 21.43, 129, 620, TEXT("Up one ghat, over the top and down the other, without a stop."), TEXT("bhuibawada")},
-		{TEXT("tamhini"), TEXT("Tamhini Ghat"), TEXT("tamhini"), TEXT("Nizampur"), TEXT("Mulshi"), TEXT("NH 753F"), 16.78, 81, 601, TEXT("The longest single ghat, and by far the fastest.")},
-		{TEXT("amba"), TEXT("Amba Ghat"), TEXT("amba"), TEXT("Sakharpa"), TEXT("Amba"), TEXT("NH 166"), 13.56, 96, 621, TEXT("Bend after bend in a steady rhythm. Made for drifting.")},
-		{TEXT("sawantwadi"), TEXT("Sawantwadi to Amboli"), TEXT("sawantwadi"), TEXT("Sawantwadi"), TEXT("Amboli"), TEXT("NH 548H"), 30.18, 39, 724, TEXT("The real town, its lake and its lanes, then the whole road up to Amboli.")},
+		{TEXT("gaganbawada"), TEXT("Gaganbawada Link"), TEXT("gaganbawada"), TEXT("Amboli Nagar"), TEXT("Bhuibawada"), TEXT("NH 166G and SH 114"), 20.29, 153, 620, TEXT("Up one ghat, over the top and down the other, without a stop."), TEXT("bhuibawada")},
+		{TEXT("tamhini"), TEXT("Tamhini Ghat"), TEXT("tamhini"), TEXT("Pophali"), TEXT("Mulshi Hills"), TEXT("NH 753F"), 10.18, 81, 519, TEXT("A fast river road with a tight final climb.")},
+		{TEXT("amba"), TEXT("Amba Ghat"), TEXT("amba"), TEXT("Bhuibawada"), TEXT("Amba Heights"), TEXT("NH 166"), 10.17, 215, 621, TEXT("Bend after bend in a steady rhythm. Made for drifting.")},
+		{TEXT("sawantwadi"), TEXT("Sawantwadi City"), TEXT("sawantwadi"), TEXT("Sawantwadi"), TEXT("Amboli Road"), TEXT("NH 548H"), 3.8, 113, 87, TEXT("From Moti Talav through the market to the Amboli Road junction.")},
 	};
 	return All;
 }
@@ -41,6 +41,7 @@ bool FRVTrack::Read(const FString& Key, int32& OutGhat, bool& bOutDown)
 FString FRVTrack::WayOf(int32 G, bool bDown)
 {
 	const FRVGhat& R = Ghats()[G];
+	if (G == TownGhat()) return bDown ? TEXT("To the lake") : TEXT("To the hills");
 	if (R.Second) return bDown ? FString(TEXT("Bhuibawada to Karul")) : FString(TEXT("Karul to Bhuibawada"));
 	return bDown ? TEXT("Top to bottom") : TEXT("Bottom to top");
 }
@@ -61,12 +62,12 @@ const FRVTrack& FRVTrack::Get()
 		if (!FParse::Value(FCommandLine::Get(), TEXT("ghat="), Want)) { FRVProfile Last; Last.Load(); Want = Last.Ghat; }
 		int32 G = 0; bool bDown = false;
 		Read(Want, G, bDown);
-		Open(G, bDown);
+		if (FParse::Param(FCommandLine::Get(),TEXT("rvregion"))) Open(TownGhat(),false,true); else Open(G, bDown);
 	}
 	return Track;
 }
 
-void FRVTrack::Open(int32 G, bool bWantDown)
+void FRVTrack::Open(int32 G, bool bWantDown, bool bLoop)
 {
 	FRVTrack& T = Mine();
 	const int32 Next = T.Serial + 1;
@@ -75,6 +76,7 @@ void FRVTrack::Open(int32 G, bool bWantDown)
 	T.Serial = Next;
 	T.bOpen = bStreets;
 	T.Ghat = Ghats().IsValidIndex(G) ? G : 0;
+	T.bRegion = bLoop;
 	T.bDown = bWantDown;
 	T.Load();
 }
@@ -87,7 +89,19 @@ bool FRVTrack::ReadRoad(const FRVGhat& G, TArray<FVector3d>& Out, FString& OutEr
 		const FString Name = FString(TEXT("Data")) / Key + TEXT("_road.bin");
 		if (!FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / Name)) || Bytes.Num() < 24) { OutError = TEXT("Missing Content/") + Name; UE_LOG(LogTemp, Error, TEXT("%s"), *OutError); return false; }
 		const float* F = reinterpret_cast<const float*>(Bytes.GetData());
-		for (int32 i = 0; i + 2 < Bytes.Num() / 4; i += 3) To.Add(FVector3d(F[i], F[i + 1], F[i + 2]));
+		// Keep the mountain sections in original DEM coordinates. Apply the same
+		// cuts before reversing either leg of the endurance route.
+		int32 First = 0, End = Bytes.Num() / 12;
+		if (FCString::Strcmp(Key, TEXT("amboli")) == 0) { First = 1250; End = 6351; }
+		if (FCString::Strcmp(Key, TEXT("kumbharli")) == 0) { First = 900; End = 6001; }
+		if (FCString::Strcmp(Key, TEXT("varandha")) == 0) { First = 2500; End = 7601; }
+		if (FCString::Strcmp(Key, TEXT("karul")) == 0) { First = 575; End = 5675; }
+		if (FCString::Strcmp(Key, TEXT("bhuibawada")) == 0) { First = 0; End = 5088; }
+		if (FCString::Strcmp(Key, TEXT("tamhini")) == 0) { First = 0; End = 5101; }
+		if (FCString::Strcmp(Key, TEXT("amba")) == 0) { First = 1700; End = 6801; }
+		if (FCString::Strcmp(Key, TEXT("sawantwadi")) == 0) { First = 0; End = 1901; }
+		if (End * 12 > Bytes.Num()) { OutError = TEXT("Incomplete road: ") + Name; return false; }
+		for (int32 i = 3 * First; i < 3 * End; i += 3) To.Add(FVector3d(F[i], F[i + 1], F[i + 2]));
 		return true;
 	};
 	if (!One(G.Second ? TEXT("karul") : G.Key, Out)) return false;
@@ -114,7 +128,7 @@ const TArray<FVector>& FRVTrack::Shape(int32 G)
 // A spot for the title screen like the one on Amboli: a straight piece of road, with the valley behind the car.
 void FRVTrack::FindSpot()
 {
-	if (Ghat == 0 && !bDown) { Show = 2695; return; }
+
 	if (Town > 0)
 	{
 		// By the lake: the straight stretch of the main road with the most water beside it.
@@ -146,7 +160,9 @@ void FRVTrack::FindSpot()
 void FRVTrack::Load()
 {
 	const FString Dir = FPaths::ProjectContentDir() / TEXT("Data");
-	if (!ReadRoad(Info(), Points, Error)) return;
+	FRVGhat Source = Info();
+	if (bRegion) Source.Key = Source.Ground = TEXT("region");
+	if (!ReadRoad(Source, Points, Error)) return;
 	const int32 Count = Points.Num();
 	if (bDown) Algo::Reverse(Points);
 
@@ -165,7 +181,7 @@ void FRVTrack::Load()
 	}
 
 	TArray<uint8> DemBytes;
-	if (FFileHelper::LoadFileToArray(DemBytes, *(Dir / Info().Ground + TEXT("_dem.bin"))) && DemBytes.Num() > 20)
+	if (FFileHelper::LoadFileToArray(DemBytes, *(Dir / Source.Ground + TEXT("_dem.bin"))) && DemBytes.Num() > 20)
 	{
 		const int32* H = reinterpret_cast<const int32*>(DemBytes.GetData());
 		const float* HF = reinterpret_cast<const float*>(DemBytes.GetData());
@@ -218,7 +234,7 @@ double FRVTrack::Angle(double S) const
 double FRVTrack::Terrain(double X, double Z) const
 {
 	if (Dem.Num() == 0) return 0;
-	if (Town > 0)
+	if (Town > 0 && (!bRegion || (X > -1900 && Z > -1600)))
 	{
 		// Smooth between the points, as export-town.mjs reads it: open ground shows every crease.
 		const double GU = FMath::Clamp((X - X0) / Step, 1.0, Cols - 2.001), GV = FMath::Clamp((Z - Z0) / Step, 1.0, Rows - 2.001);
@@ -252,10 +268,23 @@ void FRVTrack::DemBounds(double& OutX0, double& OutZ0, double& OutX1, double& Ou
 void FRVTrack::LoadTown()
 {
 	FString Text;
-	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Data/sawantwadi_town.json")))) { UE_LOG(LogTemp, Error, TEXT("Missing Content/Data/sawantwadi_town.json")); return; }
+	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / (bRegion ? TEXT("Data/region_town.json") : TEXT("Data/sawantwadi_town.json"))))) { UE_LOG(LogTemp, Error, TEXT("Missing Content/Data/sawantwadi_town.json")); return; }
 	TSharedPtr<FJsonObject> O;
 	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), O) || !O.IsValid()) { UE_LOG(LogTemp, Error, TEXT("Could not read sawantwadi_town.json")); return; }
 	auto Numbers = [&](const TSharedPtr<FJsonObject>& From, const TCHAR* Name) { TArray<double> Out; for (const auto& V : From->GetArrayField(Name)) Out.Add(V->AsNumber()); return Out; };
+	if (bRegion)
+	{
+		for (const auto& V : O->GetArrayField(TEXT("regions")))
+		{
+			const auto& H = V->AsObject();
+			Hubs.Add({H->GetStringField(TEXT("name")), H->GetNumberField(TEXT("center")), H->GetNumberField(TEXT("pitch")), H->GetNumberField(TEXT("width")), int32(H->GetNumberField(TEXT("first")))});
+		}
+		for (const auto& V : O->GetArrayField(TEXT("pass")))
+		{
+			const auto& R = V->AsObject();
+			Legs.Add({int32(R->GetNumberField(TEXT("k"))), R->GetNumberField(TEXT("start")), R->GetNumberField(TEXT("end")), R->GetBoolField(TEXT("down"))});
+		}
+	}
 	Town = O->GetNumberField(TEXT("town"));
 	Level = O->GetNumberField(TEXT("level"));
 	const TArray<double> Mid = Numbers(O, TEXT("middle"));
@@ -289,7 +318,7 @@ void FRVTrack::LoadTown()
 		const FStreet& R = All[k];
 		for (double S = 0; S <= R.Long; S += 4)
 		{
-			if (k == 0 && Out(S) > Town + 200) continue;
+			if (k == 0 && Out(S) > Town + 200 && District(S) < 0 && (!bRegion || S<L-350)) continue;
 			const FVector2D C = At(R.Base + S);
 			const int32 I = FMath::FloorToInt(C.X / 40), J = FMath::FloorToInt(C.Y / 40);
 			for (int32 A = I - 1; A <= I + 1; ++A) for (int32 B = J - 1; B <= J + 1; ++B) Grid.FindOrAdd(int64(A) * 1000003 + B).Emplace(k, R.Base + S);
@@ -449,4 +478,49 @@ bool FRVTrack::MainAt(double X, double Z, double& OutS, double& OutSide) const
 	Around(X, Z, Near);
 	for (const FHit& H : Near) if (H.Street == 0) { OutS = H.S; OutSide = H.Side; return true; }
 	return false;
+}
+// The one continuous Free Roam centreline is always stored clockwise.
+// Reverse spawns face back along that same road.
+int32 FRVTrack::District(double S) const
+{
+	if (!bRegion) return -1;
+	for (int32 I=0; I<Hubs.Num(); ++I)
+	{
+		const FHub& H=Hubs[I];
+		if (IsStreet(S) ? (Which(S)>=H.First && Which(S)<H.First+14) : FMath::Abs(S-H.Centre)<505.) return I;
+	}
+	return -1;
+}
+
+double FRVTrack::Spawn(int32 Index, bool Down, bool& Reverse) const
+{
+	if (Index==5) { Index=Down ? 4 : 3; Down=false; }
+	for (const auto& R : Legs) if (Index==R.Index)
+	{
+		Reverse = Down!=R.Down;
+		return Reverse ? R.End-6 : R.Start+6;
+	}
+	Reverse=false;
+	return 6;
+}
+
+FString FRVTrack::RegionLabel(double S,double Heading) const
+{
+	const int32 D=District(S);
+	if (D>=0) return Hubs[D].Name;
+	if (InTown(S)) return TEXT("Sawantwadi");
+	const bool Back=FMath::Cos(Heading-Angle(S))<0;
+	for (const auto& R:Legs) if (S>=R.Start && S<=R.End)
+	{
+		const auto& Road=Ghats()[R.Index];
+		return FString(Road.Name)+TEXT("   /   ")+(Back!=R.Down ? Road.Foot : Road.Top);
+	}
+	const FHub* Next=nullptr;
+	double Dist=Back ? S : L-S;
+	for (const auto& H:Hubs)
+	{
+		const double Gap=(H.Centre-S)*(Back ? -1 : 1);
+		if (Gap>0 && Gap<Dist) { Dist=Gap; Next=&H; }
+	}
+	return FString::Printf(TEXT("%s   %.1f km"),Next ? *Next->Name : TEXT("Sawantwadi"),Dist/1000);
 }

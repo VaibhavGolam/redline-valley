@@ -1,3 +1,5 @@
+#include "Misc/FileHelper.h"
+#include "Serialization/JsonSerializer.h"
 #include "RVTraffic.h"
 #include "RVWorld.h"
 #include "RVTrack.h"
@@ -50,6 +52,19 @@ void ARVTraffic::Survey(ARVWorld* W)
 	{
 		const RVPack::FValues& A = E->AsArray();
 		Layout->Things.Add({int32(A[0]->AsNumber()), A[1]->AsNumber(), A[2]->AsNumber(), A[3]->AsNumber(), 0});
+	}
+	if (FRVTrack::Get().bRegion)
+	{
+		FString Json;
+		TSharedPtr<FJsonObject> Plan;
+		if (FFileHelper::LoadFileToString(Json, *(FPaths::ProjectContentDir()/TEXT("Data/region_town.json"))) &&
+			FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Plan) && Plan)
+			for (const auto& Entry : Plan->GetArrayField(TEXT("props")))
+			{
+				const auto& A = Entry->AsArray();
+				const int32 M = Layout->Names.IndexOfByKey(A[0]->AsString());
+				if (M>=0) Layout->Things.Add({M,A[1]->AsNumber(),A[2]->AsNumber(),A[3]->AsNumber(),0});
+			}
 	}
 	for (const auto& E : Root->GetArrayField(TEXT("wires"))) { const RVPack::FValues& A = E->AsArray(); Layout->Wires.Add(FIntPoint(int32(A[0]->AsNumber()), int32(A[1]->AsNumber()))); }
 
@@ -322,15 +337,19 @@ void ARVTraffic::BuildTown()
 	const FShape Pack=Finish(Bag);
 
 	// Strollers along the busy streets: they walk between two crossings, off the tarmac.
-	for (int32 k = 0; k < T.Streets().Num() && Strollers.Num() < 82; ++k)
+	for (int32 Route = 0; Route < T.Streets().Num()+T.Hubs.Num(); ++Route)
 	{
+		const bool Market = Route>=T.Streets().Num();
+		const int32 k = Market ? 0 : Route;
 		const FRVTrack::FStreet& S = T.Streets()[k];
-		const double Long = k ? S.Long : T.Town;
-		for (double At = 30; At + 40 < Long && Strollers.Num() < 82; At += 32 + 55 * R.FRand())
+		const double Base = Market ? T.Hubs[Route-T.Streets().Num()].Centre-330 : S.Base;
+		const double Long = Market ? 660 : k ? S.Long : T.Town;
+		const int32 Limit = Market ? Strollers.Num()+21 : k>=51 ? Strollers.Num()+3 : 82;
+		for (double At = 30; At + 40 < Long && Strollers.Num() < Limit; At += Market ? 23 + 10 * R.FRand() : 32 + 55 * R.FRand())
 		{
-			const double Mid = k ? S.Base + At : T.bDown ? T.Length() - At : At;
+			const double Mid = Market ? Base+At : k ? S.Base + At : T.bDown ? T.Length() - At : At;
 			const FVector2D P = T.At(Mid);
-			if (FVector2D::Distance(P, FVector2D(-120, 860)) > 520) continue;
+			if (!Market && k<51 && FVector2D::Distance(P, FVector2D(-120, 860)) > 520) continue;
 			FStroller G;
 			G.Look = Strollers.Num() % 3; G.Side = R.FRand() < .5f ? 1 : -1;
 			G.From = G.To = Mid;
@@ -343,8 +362,8 @@ void ARVTraffic::BuildTown()
 				return !W->OnWater(X, Z, .5) && W->Built(X, Z) > .2;
 			};
 			if (!Clear(Mid)) continue;
-			while (G.To < Mid + 30 && Clear(G.To + 1)) G.To += 1;
-			while (G.From > Mid - 30 && Clear(G.From - 1)) G.From -= 1;
+			while (G.To < Base+Long-4 && G.To < Mid + 30 && Clear(G.To + 1)) G.To += 1;
+			while (G.From > Base+4 && G.From > Mid - 30 && Clear(G.From - 1)) G.From -= 1;
 			if (G.To - G.From < 8) continue;
 			G.At = Mid; G.Way = R.FRand() < .5f ? 1 : -1;
 			if (const FProp* Shape = Props.Find(FString::Printf(TEXT("walk%d_0"), G.Look))) G.Body = Put(Root, Shape->Near, FTransform::Identity, true, 0, 11000);
@@ -365,11 +384,13 @@ void ARVTraffic::BuildTown()
 		}
 	}
 	// Cross on a marked strip only after a clear gap in both directions.
-	for(double At:{570.,999.,1285.,1752.,2110.})
+	TArray<double> Strips={570.,999.,1285.,1752.,2110.};
+	for(const auto& H:T.Hubs) for(double Side:{-1.,1.}) Strips.Add(H.Centre+Side*H.Pitch*.5);
+	for(double At:Strips)
 	{
 		FCrosswalk C;
 		C.S=T.Out(At); C.Look=Walkways.Num()%3; C.Dir=C.Look==1 ? -1 : 1;
-		C.Delay=2+Walkways.Num()*1.4; C.Offset=-C.Dir*(T.Half(C.S)+1);
+		C.Delay=2+(Walkways.Num()%5)*1.4; C.Offset=-C.Dir*(T.Half(C.S)+1);
 		if(const auto* Shape=Props.Find(FString::Printf(TEXT("walk%d_0"),C.Look)))
 			C.Body=Put(Root,Shape->Near,FTransform::Identity,true,0,9200);
 		if(!C.Body) continue;
@@ -421,7 +442,7 @@ void ARVTraffic::UpdateTown(const FRVCarState& P, const FScene& Now, float Dt, b
 	if(bRun) for(auto& C:Walkways)
 	{
 		const auto Q=T.At(C.S);
-		const bool Active=FMath::Square(P.X-Q.X)+FMath::Square(P.Z-Q.Y)<95*95 && Hour!=4 && T.StreetsOpen();
+		const bool Active=!Now.bOncomingOnly && FMath::Square(P.X-Q.X)+FMath::Square(P.Z-Q.Y)<95*95 && Hour!=4 && T.StreetsOpen();
 		if(C.Body->IsVisible()!=Active) C.Body->SetVisibility(Active,true);
 		if(!Active) continue;
 		const bool Rain=W->Rainfall()>.13;
@@ -460,7 +481,7 @@ void ARVTraffic::UpdateTown(const FRVCarState& P, const FScene& Now, float Dt, b
 		if (!bRun) break;
 		const FVector2D& C=G.Centre;
 		const double Away=FMath::Square(C.X-P.X)+FMath::Square(C.Y-P.Z);
-		const bool Active=Away<110*110 && (!G.bStudent || Hour==1 || Hour==2) && (Hour!=4 || G.Look==1);
+		const bool Active=(!Now.bOncomingOnly || Away>12*12) && Away<110*110 && (!G.bStudent || Hour==1 || Hour==2) && (Hour!=4 || G.Look==1);
 		const bool Entering=Active && !G.Body->IsVisible();
 		if(G.Body->IsVisible()!=Active) G.Body->SetVisibility(Active,true);
 		if(!Active) continue;

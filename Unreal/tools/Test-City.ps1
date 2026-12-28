@@ -18,23 +18,27 @@ function Invoke-CityCheck([string]$options) {
     if ($app.ExitCode -ne 0) { throw "Game exited with $($app.ExitCode)" }
 }
 if (!$SkipRoads) {
-    Invoke-CityCheck "-rvroads=`"$dir/roads.txt`" -rvroad=sawantwadi -checkcity"
+    Invoke-CityCheck "-rvroads=`"$dir/roads.txt`" -checkcity"
     $report = Get-Content -LiteralPath "$dir/roads.txt"
     $gps = Get-Content -LiteralPath "$dir/roads.txt.gps" -Raw
     $report | Select-String 'wander:|places:'
     Write-Output $gps
-    if (($report | Select-String 'places: 12 of 12 right').Count -ne 2 -or
+    Write-Output "Completed runs $(($report | Select-String ' done ').Count) / 72"
+    if (($report | Select-String ' done ').Count -ne 72 -or
+        ($report | Select-String 'places: 12 of 12 right').Count -ne 2 -or
         ($report | Select-String 'wander: .*, 0 drives with a fault').Count -ne 2 -or
         ($report | Select-String 'sawantwadi\.(up|down) +\w+ .*done ').Count -ne 8 -or
         $gps -notmatch '144 of 144 place routes, 51 of 51 streets connected') { throw 'Road or navigation check failed' }
 }
 if ($Tour) {
     Set-Content -LiteralPath "$dir/tour.txt" -Encoding ascii -Value @(
-        'route 0 gps4 1 3 sky=0','map 0 placed3 1 1','stand 0 roam2 1 3 sky=0',
-        'night 0 roam4 4 2 sky=0','monsoon 0 roam7 1 3 sky=3','market 0 roam4 1 3 sky=0','audio 0 settings1 1 1'
+        'home 0 title 1 2 sky=0','races 0 races 1 1','network 0 network 1 1','gate 0 gate 1 1','route 0 gps4 1 3 sky=0','map 0 placed3 1 1','stand 0 roam2 1 3 sky=0',
+        'night 0 roam4 4 2 sky=0','monsoon 0 roam7 1 3 sky=3','market 0 roam4 1 3 sky=0','audio 0 settings1 1 1',
+        'pass 65 chase 1 2 sky=0 ghat=amboli.up car=sedan','next 0 gate 1 1','reverse 0 gate 1 1 ghat=karul.down',
+        'connected 0 connect 1 7','sliding 0 driftattack 1 1','clean 0 cleanrace 1 1'
     )
     Invoke-CityCheck "-tour=`"$dir/tour.txt`""
-    if ((Get-ChildItem -LiteralPath $dir -Filter '*.png').Count -ne 7) { throw 'Missing tour screenshots' }
+    if ((Get-ChildItem -LiteralPath $dir -Filter '*.png').Count -ne 17) { throw 'Missing tour screenshots' }
 }
 if ($Benchmark) {
     foreach ($scene in @('day','rain')) {

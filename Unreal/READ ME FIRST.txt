@@ -1,4 +1,4 @@
-REDLINE VALLEY 0.14.1 - Sawantwadi Living City
+REDLINE VALLEY 0.18.0 - Towns of Konkan
 
 TO START
 1. Unzip the whole folder first. Do not run the game from inside the zip.
@@ -8,12 +8,56 @@ TO START
 3. You need Windows 10 or 11, 64-bit, and a graphics card with DirectX 12 (made for a laptop RTX 3050 or better).
    If it is slow: Settings > Video > Graphics > Medium or Low.
 
-SAWANTWADI LIVING CITY   /   0.14.1
-Try Free roam > Moti Talav. Press G and pick ST bus stand or click a road on the map.
+GHAT RACING
+Choose Races > Choose road. Use A / D to reverse direction, then Enter to load the road.
+Time trial records your fastest full run. Clean sprint requires a 72 km/h average including a
+five-second penalty per impact. Drift attack counts banked chains. Straighten up to bank them.
+Ghat Legends has twelve rivals. Race friends requires matching versions.
+All cars and garage parts are available. Your starter sedan is the Konkan S.
+
+FREE ROAM
+Choose Free roam > Sawantwadi City for the city start or select any pass and direction.
+Press F on the selected route to start in its departure town. Enter starts on the road.
+The first load builds the entire 105 km region. After that, keep driving through each town
+to reach the next pass. Turn at junctions to explore the local lanes or take the bypass.
+Tab or Esc > Ghat network lets you jump to another pass without rebuilding the region.
+GPS WHILE DRIVING
+G selects the next town in loop order. Shift + G goes back one town.
+[ and ] cycle stops in the selected town, including nearby ghat midpoints.
+Without an active route, [ and ] start in the nearest town.
+Delete cancels navigation. None of these controls pauses your drive.
+The cyan line follows the shortest road distance, including across the loop seam.
+GPS reroutes automatically after missed turns and shows an estimated travel time.
+For a specific point, F6 opens the regional map. Click a road to route there.
+On the map, F6 switches between regional and local views. [ and ] browse town maps.
+G or Esc closes the map. Tab is still the separate road selector.
+The connections and regional elevations are fictional. For the full loop follow these stops in order.
+
+  Sawantwadi City    Sawantwadi to Amboli Road
+  Amboli up          Amboli Road to Amboli Nagar
+  Karul up           Amboli Nagar to Gaganbawada
+  Bhuibawada down    Gaganbawada to Bhuibawada
+  Amba up            Bhuibawada to Amba Heights
+  Kumbharli down     Amba Heights to Pophali
+  Tamhini up         Pophali to Mulshi Hills
+  Varandha down      Mulshi Hills to Sawantwadi
+
+Gaganbawada Link combines Karul and Bhuibawada in one 20.29 km crossing.
+PLACES TO LOOK FOR
+Amboli Road       Motor court with striped sign and highway shops
+Amboli Nagar      Timber lookout and hillside lodges on a fan of streets
+Gaganbawada       Stepped shrine and traditional courtyard homes
+Bhuibawada        Coach bays and a diagonal shopping district
+Amba Heights      Clock tower surrounded by apartment blocks
+Pophali           Twin stacks and a workers' neighbourhood
+Mulshi Hills      Wind sculptures, gardens and staggered lanes
+
+SAWANTWADI
+Press F6, highlight Sawantwadi, press F6 again and pick ST bus stand or another stop.
 Follow the cyan route. It updates when you miss a turn. The time shown is an estimate.
-The map pauses your solo drive. Press G again to close it. Esc > GPS & fast travel also opens it.
+The map pauses your solo drive. In Sawantwadi, Esc > GPS & fast travel also opens it.
   Enter or gamepad A       Navigate to the highlighted landmark
-  F or gamepad Y           Fast travel
+  F or gamepad Y           Town map / region, or fast travel on the Sawantwadi map
   Delete or gamepad X      Clear the current route
 Settings > Audio > GPS voice offers English, Marathi and Off. City ambience has a separate volume.
 All prompts are offline. The navigation is for this game world only.
@@ -23,12 +67,6 @@ at their stops, students around the college and umbrellas in the rain. T changes
 Settings > Game > Traffic controls through traffic and local services together. The schedules,
 service routes and ambient conversations are fictional. Races keep their closed course.
 
-FREE ROAM
-Main menu > Free roam. Choose one of twelve places on the town map and drive from there: no clock, no finish,
-every street open. The gold dots on the small map are the places. Press G to navigate or travel to another one.
-
-NEW IN 0.13: THE TOWN OF SAWANTWADI
-Main menu > Roads > Sawantwadi to Amboli. 30 km: through the town, past the lake, then the whole ghat.
 The street plan, the lake (Moti Talav) and the height of the ground come from real map data. 50 side
 streets are open: turn off anywhere and drive around. The small map shows them.
 To find: the palace and Lester Gate by the lake, the ST bus stand, the wooden toy shops of Chitar Ali,
@@ -50,29 +88,9 @@ Garage has three new sections and two new rows:
   Setup                   differential, camber and toe. The text under the list says what each one does
   Vinyl                   your own design: six layers, 18 shapes and your own words, on the sides or the top
 Friends see your design, engine and set-up.
-F puts the whole car back to factory. In Career each of these is paid for once; adjusting it is free.
+F puts the whole car back to factory.
 Cockpit: the steering wheel turns 270 degrees at most, and the hands move more calmly.
 On the road: the red ST bus is new, with its black window band, roof carrier, ladder and passengers.
-
-NEW IN 0.11: CAREER AND SANDBOX
-Main menu > Mode switches between the two. Each has its own cars, parts and records.
-Sandbox is the game as it was: every car and part is free. Your old save opens here, unchanged.
-Career starts with a Sedan and Rs 25,000. Driving pays for the rest:
-  Finish a ghat 5,000   Clean kilometre 250   Beat your own best time 2,500   Win against friends 8,000
-  Beat a Legend 15,000 to 50,000 (a rematch pays about a third)   Challenge of the day 5,000
-  Drifts pay by score, up to 5,000 each. Practice from part of the way up pays no finish prize.
-Main menu > Career has:
-  Today      the challenge of the day, your contract and the state of your car
-  New cars   the dealer
-  Used cars  five a day, cheaper, with wear and sometimes with parts
-  Workshop   body repair, engine service, a bigger garage, selling a car
-  Sponsors   one contract at a time; a bonus for signing, more when it is done
-  Special    rare parts and liveries
-In Career, damage and wear stay on the car until you repair it. A damaged car can always be driven.
-Races against friends start with sound cars and leave no damage.
-Bigger garages hold more cars, fit stage 2 and 3 parts and make repairs cheaper.
-Reputation raises your driver level (30 levels), which brings bonuses, sponsors and liveries.
-Garage > Paint > Livery puts a design over any colour: ten in all, free in Sandbox.
 
 NEW IN 0.10
 Settings > Race controls tyres, ABS, traction control, stability control, practice and your ghost.
@@ -127,7 +145,7 @@ Road hazards: landslides, fallen trees, streams over the road, potholes and cows
 
 NEW IN 0.8.0
 Ghat Legends: twelve rivals, each on their own road. Beat one to take their place.
-Road: eight ghats, uphill and downhill.
+Seven ghats run in both directions.
 Radio: seven stations.
 Driver: man or woman, new faces, hair, clothes, racing gloves and shoes.
 Exhaust fire: fit a better engine, turbo, gearbox or exhaust in the Garage, then change gear or lift off.

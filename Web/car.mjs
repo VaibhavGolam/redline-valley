@@ -117,14 +117,16 @@ export function vehicle(scene,style='sedan',local=true){
    mesh(outside,curve(lampPath(start,end,.789,0),.078),trim,0,0,0)
    mesh(outside,curve(lampPath(start,end,.805,-.074),.028),lights,0,0,0)
    mesh(outside,curve(lampPath(.45,end,.761,-.07),.012),0xffcc8a,0,0,0)
-  }else for(const [x,r,z] of [[.649,.101,-1.982],[.439,.082,-2.064]]){
-   const pod=new T.Group();outside.add(pod);pod.position.set(i*x,.73,z);pod.rotation.y=-i*(x>.6?.55:.14)
-   oval(pod,trim,0,0,0,r*1.18,r*1.18,.065)
-   flare(pod,ruby,0,-.093,.49)
-   ring(pod,chrome,0,0,-.044,r,.009)
-   oval(pod,0x650b15,0,0,-.048,r*.94,r*.94,.027)
-   ring(pod,lights,0,0,-.073,r*.71,.018)
-   oval(pod,x>.6?0xa71519:0xffcd89,0,0,-.075,r*.32,r*.32,.012)
+   }else{
+   // Swept tail clusters follow the actual boot surface around the rear quarters.
+   for(const [mat,v,h,d,w] of [[trim,.366,.053,1.006,.257],[ruby,.366,.049,1.009,.25],[lights,.389,.009,1.012,.225],[chrome,.354,.012,1.014,.197],[lights,.331,.006,1.016,.193]]){
+    mesh(outside,surface(32,10,(a,b)=>{
+     const x=a*2-1,y=b*2-1
+     const [px,py,pz]=skin(i*(.106+w*.29*x*(1-.1*y**6)),v+h*y*(1-.28*x**4)+.015*x)
+     return [px*d,py,pz*d]
+    }),mat,0,0,0).material.side=T.DoubleSide
+   }
+   box(outside,chrome,i*.213,.817,-2.119,.429,.028,.023)
   }
   box(outside,red,i*.651,.464,-2.025,.13,.028,.04).rotation.y=-i*.54
   }
@@ -142,7 +144,8 @@ export function vehicle(scene,style='sedan',local=true){
   function wrap(fn,material){
    const plane=new T.PlaneGeometry(1,1,40,18),pos=plane.attributes.position,uv=plane.attributes.uv
    for(let k=0;k<pos.count;k++){
-    const [x,v,d]=fn(2*uv.getX(k)-1,2*uv.getY(k)-1)
+    let [x,v,d]=fn(2*uv.getX(k)-1,2*uv.getY(k)-1)
+    if(!hatch && v>.3){v=.352+(v-.35)*(.98-.37*(x-.55))+.082*(x-.55);x=.56+1.09*(x-.55)}
     const [w,y]=skin(.25,v),z=skin(.5,v)[2],rear=skin(0,v)[2]
     pos.setXYZ(k,i*x,y,z+d-.5*(z-rear)*(1-(1-(x/w)**(2/.51))**.255))
    }
@@ -160,6 +163,15 @@ export function vehicle(scene,style='sedan',local=true){
    },m)
   }
   wrap((x,h)=>[.54+x*.132,.312+h*.0024,.016],bulbs)
+  if(!hatch){
+   for(const [mat,d,w,h] of [[chrome,.006,.366,.065],[trim,.011,.345,.059]]){
+    wrap((x,y)=>[(x+1)*.5*w*(1+.21*y-.1*y**6),.231+y*h,d],mat)
+   }
+   for(const v of [.196,.219,.242,.265])wrap((x,y)=>[(x+1)*(.153+.49*(v-.23)),v+y*.0028,.017],chrome)
+   mesh(outside,curve([[i*.008,.752,2.043],[i*.209,.755,2.042],[i*.345,.769,2.031]],.019),chrome,0,0,0)
+   oval(outside,trim,i*.654,.454,1.968,.121,.088,.055).rotation.y=i*.5
+   oval(outside,chrome,i*.654,.454,2.009,.048,.044,.026)
+  }
   if(hatch)box(outside,chrome,i*.943,.81,.323,.018,.027,.17)
   else{
    for(const z of [-.592,.21]){
@@ -177,7 +189,7 @@ export function vehicle(scene,style='sedan',local=true){
    roadWheel(wheel,i,mesh,chrome,trim,retro,hatch,skyCar)
   }
  }
- if(!retro&&!skyCar){
+ if(hatch){
  box(outside,trim,0,.504,2.069,.975,.168,.094)
  ring(outside,chrome,0,.737,2.048,.041,.008)
  for(let j=-2;j<=2;j++)box(outside,black,0,.5+j*.031,2.12,.82,.013,.012)

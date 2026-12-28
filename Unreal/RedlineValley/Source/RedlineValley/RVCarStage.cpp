@@ -14,11 +14,12 @@
 // The list of places, from the title or from a pause.
 void ARVCar::OpenRoam()
 {
+	AtlasTown=-1;
 	bGPSMap = Roaming() && Screen == ERVScreen::Driving;
 	RoamFrom = bGPSMap || Screen == ERVScreen::Paused ? ERVScreen::Paused : ERVScreen::Title;
 	Screen = ERVScreen::Roam;
 	NoticeUntil = 0;
-	MenuIndex = Roam >= 0 ? Roam : RoamRow;
+	MenuIndex = Roaming() && FRVTrack::Get().bRegion ? RVCity::NearestTown(P.S) : Roam >= 0 && Roam != PassDrive ? Roam : RoamRow;
 }
 
 void ARVCar::Navigate(double S, const FString& Label)
@@ -54,10 +55,16 @@ int32 ARVCar::NearestPlace(double& Metres) const
 	return At;
 }
 
+int32 ARVCar::DriftGoal() const
+{
+	return 100 * FMath::Max(1, FMath::RoundToInt(FRVTrack::Get().Length() / 500.));
+}
+
 void ARVCar::StartSolo()
 {
+	if (Roam == PassDrive) { StartDrive(); return; }
 	if (Roaming()) { StartRoam(Roam); return; }
-	StartS=FMath::Clamp(1000.*Option(RVOpt::PracticeKm),0.,FMath::Max(0.,FRVTrack::Get().Length()-300));
+	StartS=Challenge ? 0 : FMath::Clamp(1000.*Option(RVOpt::PracticeKm),0.,FMath::Max(0.,FRVTrack::Get().Length()-300));
 	StartDrive();
 }
 

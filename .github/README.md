@@ -24,11 +24,11 @@ Windows may say it does not know the program, because the game is not signed: ch
 
 ## What's in it
 
-- Eight real ghats, uphill and downhill: Amboli, Kumbharli, Varandha, Karul, Bhuibawada, Gaganbawada, Tamhini and Amba
-- The town of Sawantwadi with its real street plan, lake and landmarks, joined to Amboli Ghat. Free roam starts at any of twelve places, with GPS directions in English or Marathi, local buses and rickshaws, and a market (map data &copy; [OpenStreetMap contributors](https://www.openstreetmap.org/copyright))
+- Ghat stages based on real roads, uphill and downhill: Amboli, Kumbharli, Varandha, Karul, Bhuibawada, Gaganbawada, Tamhini and Amba
+- Free roam on a 105 km loop of eight towns joined by seven ghats, with GPS directions in English or Marathi. Sawantwadi has its real street plan, lake and landmarks (map data &copy; [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)); the loop that joins the towns is invented
 - 25 cars with front-, rear- or all-wheel drive, each with its own garage parts
 - Engine swaps, gear ratios, differential and wheel alignment, and a vinyl editor for your own designs
-- Career mode with money, a dealer, repairs, sponsors and a daily challenge, or Sandbox with everything free
+- Time trial, drift attack and clean sprint, with every car and part available from the start
 - Ghat Legends: twelve rivals to beat, each with a special part to win
 - Races with friends, two to six players, over the internet or on the same Wi-Fi
 - Practice, ghost of your best drive, sector times, drift zones, speed traps and replays
@@ -47,6 +47,9 @@ Windows may say it does not know the program, because the game is not signed: ch
 | Z / X | Radio station |
 | B | Next song |
 | H | Horn |
+| G | GPS to the next town in free roam |
+| [ / ] | GPS to another stop |
+| F6 | Map |
 | Esc | Pause |
 
 A gamepad works too. All keys, racing with friends and the settings are explained in [READ ME FIRST](../Unreal/READ%20ME%20FIRST.txt).

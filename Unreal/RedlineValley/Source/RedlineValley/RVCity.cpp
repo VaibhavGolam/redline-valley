@@ -23,6 +23,8 @@ namespace RVCity
 						Roads[H.Street].Add({H.S, Num});
 				++Num;
 			}
+			// Both ends of the stitched loop share a junction at zero cost.
+			if(T.bRegion) { Roads[0].Add({0.,Num}); Roads[0].Add({T.Length(),Num++}); }
 			for (auto& R : Roads) R.Sort([](const FStop& A,const FStop& B){return A.S < B.S;});
 			Places.Reset();
 			for (const auto& P : T.Places()) Places.Add(Snap({P.X,P.Z}));
@@ -44,7 +46,7 @@ namespace RVCity
 		for (const auto& R : T.Streets())
 		{
 			const double Begin = R.Base == 0 && T.bDown ? T.Length()-T.Town : R.Base;
-			const double End = R.Base == 0 && !T.bDown ? T.Town : R.Base+R.Long;
+			const double End = R.Base == 0 && !T.bDown && !T.bRegion ? T.Town : R.Base+R.Long;
 			for (double S = Begin; S < End+2; S += 2)
 			{
 				const double Q = FMath::Min(S,End), D = FVector2D::DistSquared(T.At(Q),Goal);
@@ -112,6 +114,49 @@ namespace RVCity
 		return Out.Num()>0;
 	}
 
+	int32 NearestTown(double S)
+	{
+		const auto& T=FRVTrack::Get();
+		if(T.District(S)>=0) return T.District(S)+1;
+		if(T.InTown(S)) return 0;
+		double Best=FMath::Min(S,T.Length()-S);
+		int32 Index=0;
+		for(int32 I=0;I<T.Hubs.Num();++I)
+		{
+			const double D=FMath::Abs(S-T.Hubs[I].Centre);
+			if(D<Best){ Best=D; Index=I+1; }
+		}
+		return Index;
+	}
+
+	TArray<FTarget> Destinations(int32 Town)
+	{
+		const auto& T=FRVTrack::Get();
+		TArray<FTarget> List;
+		if(!Town)
+		{
+			List.Add({Stop(0),TEXT("Sawantwadi")});
+			for(int32 I=0;I<T.Places().Num();++I) List.Add({Stop(I),T.Places()[I].Name});
+		}
+		else
+		{
+			const auto& H=T.Hubs[Town-1];
+			static const TCHAR* Sites[]={TEXT("Highway service"),TEXT("Hill lookout"),TEXT("Temple square"),TEXT("Bus depot"),TEXT("Clock tower"),TEXT("Power station"),TEXT("Wind garden")};
+			List.Add({H.Centre,H.Name});
+			List.Add({H.Centre+H.Pitch*.5,Sites[Town-1]});
+			const auto& B=T.Streets()[H.First+11];
+			List.Add({B.Base+B.Long*.5,H.Name+TEXT(" bypass")});
+			const auto& R=T.Streets()[H.First+8];
+			List.Add({R.Base+R.Long*.34,H.Name+TEXT(" lane")});
+		}
+		for(int32 K:{Town,(Town+T.Legs.Num()-1)%T.Legs.Num()})
+		{
+			const auto& R=T.Legs[K];
+			if(R.Index!=T.TownGhat()) List.Add({(R.Start+R.End)*.5,T.Ghats()[R.Index].Name});
+		}
+		return List;
+	}
+
 	FString Check()
 	{
 		const auto& T=FRVTrack::Get();
@@ -132,6 +177,21 @@ namespace RVCity
 		}
 		int32 Streets=0;
 		for (const auto& R:T.Streets()) Streets+=Route(R.Base+R.Long*.5,Stop(0),Path);
+		if(T.bRegion)
+		{
+			TArray<FTarget> Goals;
+			for(int32 I=0;I<=T.Hubs.Num();++I) Goals.Append(Destinations(I));
+			int32 Valid=0;
+			for(const auto& A:Goals) for(const auto& B:Goals)
+			{
+				bool Ok=Route(A.S,B.S,Path);
+				for(int32 K=1;K<Path.Num();++K) Ok &= FVector2D::Distance(T.At(Path[K-1].To),T.At(Path[K].From))<10;
+				if(Ok) ++Valid; else Log+=A.Name+TEXT(" -> ")+B.Name+TEXT(" failed\n");
+			}
+			Route(T.Length()-100,100,Path);
+			double D=0; for(const auto& L:Path) D+=FMath::Abs(L.To-L.From);
+			Log+=FString::Printf(TEXT("%d of %d regional routes, seam %.1f m\n"),Valid,Goals.Num()*Goals.Num(),D);
+		}
 		return Log+FString::Printf(TEXT("%d of %d place routes, %d of %d streets connected\n"),Good,T.Places().Num()*T.Places().Num(),Streets,T.Streets().Num());
 	}
 }

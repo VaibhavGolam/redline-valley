@@ -536,6 +536,10 @@ void RVDrive::Step(FRVCarState& P, const FRVInput& K, double D)
 		}
 		P.S = FMath::Clamp(S, R.Base, R.Base + R.Long);
 	}
+	else if (T.bRegion)
+	{
+		if (S < 0) S += L; else if (S >= L) S -= L;
+	}
 	else if (S < 0)
 	{
 		P.X -= S * FMath::Sin(A); P.Z -= S * FMath::Cos(A);
@@ -768,6 +772,23 @@ namespace
 void RVDrive::TraceRoads(const FString& File)
 {
 	FString Out;
+	if(FParse::Param(FCommandLine::Get(),TEXT("rvregion")))
+	{
+		FRVTrack::Open(FRVTrack::TownGhat(),false,true);
+		const auto& T=FRVTrack::Get();
+		Out=FString::Printf(TEXT("Regional loop %.2f km, %d hubs, %d junctions\n"),T.Length()/1000.,T.Hubs.Num()+1,T.Crossings().Num());
+		for (int32 Dir : {1,-1})
+		{
+			auto P=Start(Dir>0 ? T.Length()-4 : 4,0);
+			if(Dir<0) P.A=Wrap(P.A+UE_DOUBLE_PI);
+			P.V=12;
+			for(int32 N=0;N<90;++N) Step(P,FRVInput(),1./120);
+			Out+=FString::Printf(TEXT("Wrap %d: S=%.2f speed %.1f finished %d\n"),Dir,P.S,P.V,int32(P.bFinished));
+		}
+		Out+=Wander();
+		FFileHelper::SaveStringToFile(Out,*File);
+		return;
+	}
 	const TArray<FRVCarSpec>& Cars = FRVFleet::Get().Cars;
 	for (int32 r = 0; r < FRVTrack::Ghats().Num() * 2; ++r)
 	{

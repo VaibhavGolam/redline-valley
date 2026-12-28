@@ -11,6 +11,52 @@ using namespace RV;
 void ARVTraffic::BuildServices()
 {
 	const auto& T=FRVTrack::Get();
+	DistrictLanes.Reset();
+	ActiveDistrict=-1;
+	// Only one pool of local cars is rendered. Precompute the lane paths
+	// for each town and swap their backing arrays at a district boundary.
+	for (const auto& H:T.Hubs)
+	{
+		auto& Plans=DistrictLanes.AddDefaulted_GetRef();
+		for(int32 I=0;I<Local.Num();++I)
+		{
+			auto& Plan=Plans.AddDefaulted_GetRef();
+			const double A=T.Angle(H.Centre);
+			const FVector2D Across(-FMath::Cos(A),FMath::Sin(A)), Along(FMath::Sin(A),FMath::Cos(A)), Mid=T.At(H.Centre);
+			// Intersect the actual sloping feeders with the common cross streets.
+			auto Foot=[&](int32 K,double Z)
+			{
+				const auto& St=T.Streets()[H.First+K];
+				const FVector2D B=T.At(St.Base)-Mid, E=T.At(St.Base+St.Long)-Mid;
+				const double ZB=B|Across, ZE=E|Across;
+				const double V=FMath::Clamp(Z,ZB,ZE);
+				return FVector2D(H.Centre+((B+(E-B)*((V-ZB)/(ZE-ZB)))|Along),V);
+			};
+			const int32 L=2-I%3, R=4+(I/3)%3;
+			const double Z0=FMath::Max(Foot(L,-H.Width*((I/4)%3)).Y,Foot(R,-H.Width*((I/4)%3)).Y);
+			const double Z1=FMath::Min(Foot(L,H.Width*(1+I%2)).Y,Foot(R,H.Width*(1+I%2)).Y);
+			FVector2D Corners[]={Foot(L,Z0),Foot(R,Z0),Foot(R,Z1),Foot(L,Z1)};
+			if (I%2) Swap(Corners[1],Corners[3]);
+			for (int32 J=0;J<4;++J)
+			{
+				const auto C=Corners[J], D=Corners[(J+1)%4]-C, U=D.GetSafeNormal();
+				// Positive lateral coordinates are on the right in the district plan.
+				for (double M=0;M<D.Size();M+=2)
+				{
+					const auto Q=C+M*U+FVector2D(U.Y,-U.X)*1.95;
+					const auto V=T.At(Q.X)+FVector2D(-FMath::Cos(A),FMath::Sin(A))*Q.Y;
+					if(J%2==0 && M==38 && I%3==0) Plan.Stops.Add(Plan.Points.Num());
+					Plan.Points.Add(FVector(V.X,V.Y,T.Height(Q.X)+.03));
+				}
+			}
+			for(int32 Pass=0;Pass<6;Pass++)
+			{
+				const auto Old=Plan.Points;
+				const int32 N=Old.Num();
+				for(int32 J=0;J<N;++J) Plan.Points[J]=(Old[(J+N-1)%N]+Old[J]*2+Old[(J+1)%N])*.25;
+			}
+		}
+	}
 	static const int32 Tours[][5]={
 		{2,4,3,0,7},{1,8,7,0,2},{3,4,6,2,0},{0,7,1,9,8},
 		{4,2,10,11,3},{7,3,2,6,5},{3,1,8,7,4},{2,4,0,1,5}
@@ -109,7 +155,23 @@ double ARVTraffic::CityLimit(const FMover& F,double Want) const
 void ARVTraffic::RunServices(const FRVCarState& P,const FScene& Now,float Dt,bool bRun)
 {
 	const auto& T=FRVTrack::Get();
-	const bool Reset=CityDrive!=Now.Drive;
+	const int32 District=T.District(P.S);
+	const bool Reset=CityDrive!=Now.Drive || District!=ActiveDistrict;
+	if (District!=ActiveDistrict)
+	{
+		auto ExchangeLanes=[&](int32 Index)
+		{
+			if(!DistrictLanes.IsValidIndex(Index)) return;
+			for(int32 I=0;I<Routes.Num();++I)
+			{
+				auto& Plan=DistrictLanes[Index][I];
+				Swap(Plan.Points,Routes[I].Lane);
+				Swap(Plan.Stops,Routes[I].Stops);
+			}
+		};
+		ExchangeLanes(ActiveDistrict); ExchangeLanes(District);
+		ActiveDistrict=District;
+	}
 	CityDrive=Now.Drive;
 	const bool InTown=T.StreetsOpen() && (T.InTown(P.S) || T.Out(P.Main)<T.Town+250) && !Now.bOncomingOnly;
 	if(bRun) ServiceClock+=Dt;
@@ -133,7 +195,7 @@ void ARVTraffic::RunServices(const FRVCarState& P,const FScene& Now,float Dt,boo
 		if(Reset || !F.bOn)
 		{
 			R.Progress=FMath::Fmod(.19+I*.317,1.0)*N;
-			if(K.bHeavy) R.Progress=I==1 ? 680 : 1570;
+			if(District<0 && K.bHeavy) R.Progress=I==1 ? 680 : 1570;
 			if(I==0) R.Progress=FMath::Max(1.,double(N)-35);
 			// Put a local service a block ahead when starting in a side street.
 			if((I==2 || I==3 || I==6) && FRVTrack::IsStreet(P.S))
@@ -214,17 +276,27 @@ void ARVTraffic::RunServices(const FRVCarState& P,const FScene& Now,float Dt,boo
 		if(R.Progress>=N) {R.Progress-=N; R.StopIndex=0;}
 		if(R.Rider)
 		{
-			const bool Active=R.Hold>0 && Dist<90*90;
-			if(R.Rider->IsVisible()!=Active) R.Rider->SetVisibility(Active);
-			if(Active)
+			const bool Boarding = R.StopIndex % 2 == 1;
+			// Mirror a single four-second path. Hide only after the passenger
+			// passes through the doorway, with a higher step on the bus.
+			const double Phase = FMath::Clamp((R.Hold - .45) / 4., 0., 1.);
+			const double Walk = Boarding ? Phase : 1. - Phase;
+			const bool Active = R.Hold > 0 && Dist < 90*90 && Walk > .025;
+			if (R.Rider->IsVisible() != Active) R.Rider->SetVisibility(Active);
+			if (Active)
 			{
-				const bool Boarding=R.StopIndex%2==1;
-				const double Walk=FMath::Clamp(R.Hold-1.,0.,3.);
-				const double U=K.Wide+.32+(Boarding ? Walk : 3-Walk)*.56;
-				const double X=V.X+Cs*U,Z=V.Y-Sn*U;
-				R.Rider->SetWorldLocationAndRotation(ToUE(X,T.Surface(X,Z,V.Z),Z),FRotator(0,YawDeg(F.A+(Boarding ? -UE_HALF_PI : UE_HALF_PI)),0));
-				const int32 Frame=Walk>0 && Walk<3 ? FMath::FloorToInt((3-Walk)*9)%Steps : 2;
-				if(const auto* Body=Props.Find(FString::Printf(TEXT("walk1_%d"),Frame))) R.Rider->SetStaticMesh(Body->Near.Mesh);
+				const double StepUp = 1. - FMath::SmoothStep(.06, .32, Walk);
+				const double U = K.Wide + 2.25 * Walk - .38 * StepUp;
+				const double Along = (K.bHeavy ? K.Long * .62 : -.24) + .52 * Walk * Walk;
+				const double X = V.X + Cs*U + Sn*Along, Z = V.Y - Sn*U + Cs*Along;
+				const double Y = FMath::Lerp(T.Surface(X,Z,V.Z), V.Z + (K.bHeavy ? .38 : .12), StepUp);
+				const double Turn = F.A + (Boarding ? -UE_HALF_PI : UE_HALF_PI) - .45*Walk - .6*StepUp;
+				const double Duck = FMath::Sin(UE_PI * StepUp);
+				R.Rider->SetWorldLocationAndRotation(ToUE(X,Y,Z), FRotator(-9*Duck,YawDeg(Turn),0));
+				R.Rider->SetWorldScale3D(FVector(1., 1., 1. - .09*Duck));
+				const int32 Frame = Walk >= 1. ? 2 : FMath::FloorToInt((Boarding ? 1.-Walk : Walk)*32.) % Steps;
+				if (const auto* Body = Props.Find(FString::Printf(TEXT("walk%d_%d"), (I + R.StopIndex/2)%3, Frame)))
+					if (R.Rider->GetStaticMesh() != Body->Near.Mesh) R.Rider->SetStaticMesh(Body->Near.Mesh);
 			}
 		}
 		if(Dist>280*280) continue;

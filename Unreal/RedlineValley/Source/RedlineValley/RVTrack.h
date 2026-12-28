@@ -40,7 +40,7 @@ public:
 	static const FRVTrack& Get();
 	static const TArray<FRVGhat>& Ghats();
 	static int32 Find(const FString& Key);          // -1 when there is no such ghat
-	static void Open(int32 Ghat, bool bDown);       // the world must be built again after this
+	static void Open(int32 Ghat, bool bDown, bool bLoop = false);       // the world must be built again after this
 	static bool Read(const FString& Key, int32& Ghat, bool& bDown); // "amba.down"
 	static FString KeyOf(int32 Ghat, bool bDown) { return FString(Ghats()[Ghat].Key) + (bDown ? TEXT(".down") : TEXT(".up")); }
 	static FString WayOf(int32 Ghat, bool bDown);   // "Bottom to top"
@@ -69,12 +69,20 @@ public:
 
 	// ---- a town: streets that leave the main road. Each has its own stretch of S, far beyond the main road's:
 	// everything that asks for a place by S works on them as it is.
-	static constexpr double Apart = 100000;
+	static constexpr double Apart = 300000;
+	bool bRegion = false;
+	struct FHub { FString Name; double Centre, Pitch, Width; int32 First; };
+	struct FLeg { int32 Index; double Start, End; bool Down; };
+	TArray<FHub> Hubs;
+	TArray<FLeg> Legs;
+	int32 District(double S) const;
+	double Spawn(int32 Index, bool Down, bool& Reverse) const;
+	FString RegionLabel(double S, double Heading) const;
 	struct FStreet { int32 First = 0, Num = 0; double Base = 0, Long = 0, Half = 4.9; bool Shut[2] = {false, false}; };
 	struct FCross { double X, Z, R; };                 // an open crossing: no kerbs inside it
 	double Town = 0;                                   // how much of the main road runs through the town
 	double Out(double S) const { return bDown ? L - S : S; } // metres from the town end of the main road
-	bool InTown(double S) const { return Town > 0 && (IsStreet(S) || Out(S) < Town); }
+	bool InTown(double S) const { return Town > 0 && (IsStreet(S) || Out(S) < Town || District(S) >= 0); }
 	static bool IsStreet(double S) { return S > Apart / 2; }
 	const TArray<FStreet>& Streets() const { return All; } // the first one is the main road
 	const TArray<FCross>& Crossings() const { return Crosses; }

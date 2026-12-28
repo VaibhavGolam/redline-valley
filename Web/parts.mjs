@@ -3,8 +3,8 @@ import {fleet} from './fleet.mjs'
 export const fields=['finish','rims','wing','kit','ornament','motorStage','induction','gearSet','springs','stoppers','rimTint','leather','pattern','lampTone','housing','pipes','nose','tail','plateText']
 export const paints=['Factory','Rally red','Midnight','Ocean blue','Forest','Marigold','Pearl','Aubergine','Silver','Bronze','Black','Apex blue','Sage','Copper','Ice']
 export const colors=['#999b9b','#df2038','#191d27','#1a69c6','#247054','#ffb029','#f6f4eb','#713668','#c4c7ce','#876d40','#151515','#1256ea','#88a98c','#b75426','#82c9de']
-export const models={sedan:'Sedan',e30:'Classic Sedan',skynix:'Skynix Coupé',hatch:'Hatchback',suv:'Sahyadri',bike:'Roadster',...Object.fromEntries(Object.entries(fleet).map(([id,c])=>[id,c.name]))}
-export const factory={e30:'#252a33',sedan:'#f3e5c8',hatch:'#e99922',suv:'#202937',skynix:'#1050e7',bike:'#bf391f',...Object.fromEntries(Object.entries(fleet).map(([id,c])=>[id,c.colour]))}
+export const models={sedan:'Konkan S',e30:'Classic Sedan',skynix:'Skynix Coupé',hatch:'Hatchback',suv:'Sahyadri',bike:'Roadster',...Object.fromEntries(Object.entries(fleet).map(([id,c])=>[id,c.name]))}
+export const factory={e30:'#252a33',sedan:'#edf0f2',hatch:'#e99922',suv:'#202937',skynix:'#1050e7',bike:'#bf391f',...Object.fromEntries(Object.entries(fleet).map(([id,c])=>[id,c.colour]))}
 export const lampColors=[0xffedce,0xffba68,0xfff8e9,0xbcdeff,0xffdd39]
 export const options={
  finish:paints,rims:['Factory','Five spoke','Bronze multi','Graphite six','Split Y','Turbine','Mesh sport'],

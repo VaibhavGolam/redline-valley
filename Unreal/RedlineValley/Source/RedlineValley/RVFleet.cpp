@@ -269,9 +269,8 @@ void FRVProfile::Load()
 	FString Path;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("save="), Path)) Path = FString(FPlatformProcess::UserSettingsDir()) / TEXT("RedlineValley/profile.json");
 	LoadFrom(Path);
-	// Tests start in the mode they are about.
-	if (FParse::Param(FCommandLine::Get(), TEXT("career"))) { if (!bShop) SetMode(true); }
-	else if (FParse::Param(FCommandLine::Get(), TEXT("sandbox")) && bShop) SetMode(false);
+	// Leave legacy career files untouched. Only use the shared free garage.
+	if (bShop) { bShop = false; ReadProgress(Home); }
 }
 
 void FRVProfile::LoadFrom(const FString& HomeFile)

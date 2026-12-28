@@ -1,6 +1,16 @@
 # Redline Valley: Unreal Engine 5 version
 
-The Windows version of the browser game (ported from V28). It covers **eight ghats**, each up and down, and the town of **Sawantwadi** joined to Amboli, with 25 cars, a garage, twelve rival drivers and a car radio.
+## 0.17.0 Connected Konkan
+
+Free Roam loads a closed region once. Race geometry and records stay separate. Run `node Unreal/tools/build-region.mjs` from the repository root to regenerate the road, town graph and elevation raster under Content/Data. The generator rotates the seven road traces, rescales their heights to meet the towns and joins them with cubic approach roads. Sawantwadi retains its local coordinates.
+
+Use tools/Test-Region.ps1 to check the loop seam, run simulated street drives and capture each district with busy traffic and audio. Use tools/Test-City.ps1 to check race roads and Sawantwadi GPS separately.
+
+## 0.16.0 Ghat Racing
+
+Races and Free roam share seven shortened passes, the Gaganbawada double crossing and Sawantwadi City. See READ ME FIRST.txt for the loop. Free roam suggests a connecting pass by matching regional endpoint names. Each transition loads one terrain. Road samples retain their local coordinates and original heights. Stage records have a separate pass16 namespace. Multiplayer protocol 7 requires matching builds.
+
+The default Konkan S uses the sedan asset ID to retain garage choices. Rebuild with node Unreal/tools/export-vehicles.mjs sedan from the repository root. Older version notes below are historical.
 
 To play, open `Unreal/Build/Windows/RedlineValley.exe`. Keep the whole `Windows` folder together; the .exe needs the files beside it.
 

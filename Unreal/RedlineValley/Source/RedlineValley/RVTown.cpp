@@ -46,7 +46,7 @@ double ARVWorld::TownShare(double X, double Z) const
 	FRVTrack::FHits Near;
 	T.Around(X, Z, Near);
 	double Share = 0;
-	for (const FRVTrack::FHit& H : Near) Share = FMath::Max(Share, H.Street ? 1.0 : 1 - Smoothstep(T.Town - 70, T.Town, T.Out(H.S)));
+	for (const FRVTrack::FHit& H : Near) Share = FMath::Max(Share, (H.Street || T.District(H.S)>=0 || (T.bRegion && H.S>T.Length()-300)) ? 1.0 : 1 - Smoothstep(T.Town - 70, T.Town, T.Out(H.S)));
 	return Share;
 }
 
@@ -120,11 +120,23 @@ void ARVWorld::BuildTown()
 	};
 	auto Over = [&](double X, double Z) { double Y = 0; return RiverBox.IsInside(FVector2D(X, Z)) && ToRiver(T.River, X, Z, Y) < 8.5; };
 
-	for (int32 k = 0; k < Streets.Num(); ++k)
+	// Reuse the street renderer on urban intervals of the main road.
+	for (int32 Batch = -T.Hubs.Num() - int32(T.bRegion); Batch < Streets.Num(); ++Batch)
 	{
+		const int32 k = FMath::Max(0,Batch);
 		const FRVTrack::FStreet& R = Streets[k];
 		double From = 0, To = R.Long;
-		if (k == 0) { From = T.bDown ? T.Length() - T.Town : -44; To = T.bDown ? T.Length() + 44 : T.Town; }
+		if (Batch < 0)
+		{
+			if (-Batch > T.Hubs.Num()) { From = T.Town + 160*FMath::FloorToDouble((T.Length()-T.Town-150)/160); To = T.Length(); }
+			else
+			{
+				const double Centre = T.Hubs[-Batch-1].Centre;
+				From = T.Town + 160*FMath::FloorToDouble((Centre-360-T.Town)/160);
+				To = T.Town + 160*FMath::CeilToDouble((Centre+360-T.Town)/160);
+			}
+		}
+		else if (k == 0) { From = T.bDown ? T.Length() - T.Town : T.bRegion ? 0 : -44; To = T.bDown ? T.Length() + 44 : T.Town; }
 		else { From = R.Shut[0] ? -26 : 0; To = R.Long + (R.Shut[1] ? 26 : 0); }
 		const int32 Chunks = FMath::Max(1, FMath::RoundToInt32((To - From) / 120));
 		for (int32 c = 0; c < Chunks; ++c)
@@ -154,7 +166,7 @@ void ARVWorld::BuildTown()
 					if (Up.Z < 0) Up = -Up;
 					// No lines and no dust where another street opens into this one.
 					const bool bMouth = FMath::Abs(Part) > .5 && Paved(k, X.X, X.Y, .5);
-					Road.AddRaw(Put(X, Y + .035 * (1 - FMath::Abs(Part)) - k * .0015), Up, Solid, 0, k || bMouth ? 1 : 0, 1);
+					Road.AddRaw(Put(X, Y + .035 * (1 - FMath::Abs(Part)) - (k>=51 ? 1+(k-51)%14 : k)*.0015), Up, Solid, 0, k || bMouth ? 1 : 0, 1);
 					Road.UV.Add(FVector2D(Part * (bMouth ? 3.3 : 4.9), Q.S - Phase));
 				}
 			}
@@ -171,7 +183,7 @@ void ARVWorld::BuildTown()
 					const FVector2D X = Spot(Q, Side * (Half + Lat[j]));
 					const double Road0 = T.Surface(X.X, X.Y, Q.Y), Free = TownGround(X.X, X.Y, false);
 					const bool bCut = j > 0 && Paved(k, X.X, X.Y, j > 3 ? .1 : .15);
-					double Y = j == 0 ? Road0 - .012 - k * .0015 : j < 4 ? Road0 - .03 - .03 * j : Free + (j == 5 ? .02 : .03);
+					double Y = j == 0 ? Road0 - .012 - (k>=51 ? 1+(k-51)%14 : k)*.0015 : j < 4 ? Road0 - .03 - .03 * j : Free + (j == 5 ? .02 : .03);
 					if (Q.bOver && j > 3) Y = Road0 - .1;
 					if (bCut) Y = FMath::Min(Y, Road0 - .3);
 					Pos.Add(Put(X, Y)); Cut.Add(bCut); Low.Add(Road0);
@@ -224,7 +236,7 @@ void ARVWorld::BuildTown()
 					{
 						const double A=T.Angle(S+D*L*.5), Off=U+Side*Width*.5;
 						const auto C=T.At(S+D*L*.5)+FVector2D(FMath::Cos(A),-FMath::Sin(A))*Off;
-						const double H=T.Surface(C.X,C.Y,T.Height(S+D*L*.5))+.035*(1-FMath::Abs(Off)/Half)-k*.0015;
+						const double H=T.Surface(C.X,C.Y,T.Height(S+D*L*.5))+.035*(1-FMath::Abs(Off)/Half)-(k>=51 ? 1+(k-51)%14 : k)*.0015;
 						Props.Add(Put(C,H+Raise),FVector::UpVector,Hex(Tint));
 					}
 					Props.Quad(Begin,Begin+1,Begin+3,Begin+2,FVector::UpVector);
@@ -240,7 +252,7 @@ void ARVWorld::BuildTown()
 						Mark(Q.S,U,1.65,.95,0x414342,.014);
 						Mark(Q.S+.1,U+.21,1.12,.73,0x464645,.017);
 						const auto X=Spot(Q,U);
-						const FVector Centre=Put(X,T.Surface(X.X,X.Y,Q.Y)+.043-k*.0015);
+						const FVector Centre=Put(X,T.Surface(X.X,X.Y,Q.Y)+.043-(k>=51 ? 1+(k-51)%14 : k)*.0015);
 						Props.Prism(Centre-FVector(0,0,4),34,4,14,Hex(0x242524));
 						Props.Prism(Centre,29,1,14,Hex(0x50514b));
 					}
@@ -250,7 +262,9 @@ void ARVWorld::BuildTown()
 				}
 				if(!k)
 				{
-					for(double Z:{570.,999.,1285.,1752.,2110.})
+					TArray<double,TInlineAllocator<20>> Strips={570.,999.,1285.,1752.,2110.};
+					for (const auto& H:T.Hubs) for(double Side:{-1.,1.}) Strips.Add(H.Centre+Side*H.Pitch*.5);
+					for(double Z:Strips)
 					{
 						const double S=T.Out(Z);
 						if(S<S0 || S>=S1) continue;
@@ -263,7 +277,7 @@ void ARVWorld::BuildTown()
 			// A closed end: striped boards across the road.
 			for (int32 End = 0; End < 2; ++End)
 			{
-				const bool bMain = k == 0 && (T.bDown ? c == Chunks - 1 && End : c == 0 && !End);
+				const bool bMain = !T.bRegion && k == 0 && (T.bDown ? c == Chunks - 1 && End : c == 0 && !End);
 				if (!bMain && !(R.Shut[End] && k && c == (End ? Chunks - 1 : 0))) continue;
 				const double S = R.Base + (End ? R.Long + .4 : -.4), A = T.Angle(S), Y = T.Height(S);
 				const FVector2D C = T.At(S);
@@ -314,6 +328,85 @@ void ARVWorld::BuildTown()
 		NewPiece(Origin, false, {{&Concrete, ConcreteMat}});
 	}
 
+	// One batched skyline piece per town. Local +Y faces the high street.
+	for(int32 I=0;I<T.Hubs.Num();++I)
+	{
+		const auto& H=T.Hubs[I];
+		const double S=H.Centre+H.Pitch*.5, A=T.Angle(S);
+		const auto Pos=T.At(S)-FVector2D(-FMath::Cos(A),FMath::Sin(A))*23.;
+		const FVector Origin=ToUE(Pos.X,TownGround(Pos.X,Pos.Y,false),Pos.Y);
+		const FQuat Heading=FVector(FMath::Sin(A),FMath::Cos(A),0).Rotation().Quaternion();
+		FRVMeshBuilder Site;
+		const uint32 Ivory=0xffebbc,Iron=0x253b46,Tile=0xb94729,Ochre=0xf3a429,Sea=0x167e88;
+		auto Part=[&](double X,double Y,double Z,double W,double D,double Tall,uint32 Tint,double Tilt=0.)
+		{
+			Site.Box(FTransform(Heading*FRotator(Tilt,0,0).Quaternion(),Heading.RotateVector(FVector(X,Y,Z)*100.)),FVector(W,D,Tall)*100.,Hex(Tint));
+		};
+		Part(0,0,-.25,30,22,1,0x807366);
+		if(I==0) // Motor court and striped route pylon
+		{
+			for(int J=-1;J<=1;++J) { Part(J*9,0,3,.6,.6,6,Iron); Part(J*9,1,1.1,1.2,1,2,Sea); Part(J*9,1.52,1.5,.85,.05,.5,Ivory); }
+			Part(0,0,6,26,10,.65,Sea); Part(0,0,6.48,26,10,.31,Ochre);
+			Part(-13,7,6,1,1,12,Iron); for(int J=0;J<3;++J) Part(-13,7,10+1.4*J,4,1.3,1.2,J==2?Ochre:Sea);
+		}
+		if(I==1) // Hilltop timber gallery
+		{
+			for(int X:{-1,1}) for(int Y:{-1,1}) Part(X*3,Y*3,8,.55,.55,16,0x663923);
+			for(int J=1;J<=3;++J) { Part(0,0,4*J,9,9,.45,Tile); for(int K:{-1,1}) Part(0,K*3,4*J-2,7.3,.21,.27,Ivory,K*30); }
+			Part(0,0,14,7,7,3.4,Sea);
+			for(int J=0;J<10;++J) Part(0,0,16+J*.32,11-J,11-J,.35,Tile);
+		}
+		if(I==2) // Stepped shrine towers
+		{
+			Part(0,0,2.2,21,10,4.4,Ochre);
+			for(int J=-1;J<=1;++J)
+			{
+				Part(J*7,5.1,2,2.4,.3,4,Iron);
+				const double Step=J==0?.86:.48;
+				for(int K=0;K<13;++K) Part(J*7,0,4.5+K*Step,7-K*.49,7-K*.49,Step,K%3==0?Ivory:Tile);
+				Part(J*7,0,5+13*Step,.16,.16,3,Iron); Part(J*7+1,0,6+13*Step,2,.12,.9,Ochre);
+			}
+		}
+		if(I==3) // Intercity coach bays
+		{
+			for(int J=-2;J<=2;++J)
+			{
+				Part(J*6,0,3,.36,.5,6,Iron); Part(J*6,0,6.3,5.8,17,.45,J%2?Tile:Ivory);
+				Part(J*6,7,5.4,3,.2,1.1,Sea); Part(J*6,-4,1,4,1,1,Ochre);
+			}
+		}
+		if(I==4) // Clock market
+		{
+			Part(0,0,9,5,5,18,Tile);
+			for(int J=0;J<5;++J) Part(0,0,4*J,6,6,.55,Ivory);
+			for(int K:{-1,1}) {
+				Part(0,K*2.6,13.8,3.8,.2,3.8,Ivory);
+				for(int J=0;J<12;++J) Part(1.57*FMath::Cos(J*UE_DOUBLE_PI/6),K*2.75,13.8+1.57*FMath::Sin(J*UE_DOUBLE_PI/6),.18,.1,.18,Iron);
+				Part(.5,K*2.8,14.1,1.4,.12,.14,Iron,30); Part(-.3,K*2.8,14.2,1,.12,.18,Iron,-53);
+			}
+			for(int J=0;J<8;++J) Part(0,0,18+J*.48,7-J*.84,7-J*.84,.5,Sea);
+		}
+		if(I==5) // Generating hall, cooling fins and twin stacks
+		{
+			Part(0,0,4,24,12,8,0x455964);
+			for(int J=-5;J<=5;++J) {Part(J*2,6.15,4,1.55,.3,5,Sea);Part(J*2,6.35,5.9,1.6,.15,.21,Ivory);}
+			for(int X:{-6,6}) for(int J=0;J<10;++J) Part(X,-2,9+J*1.8,2.2,2.2,1.8,J%2?Ivory:Tile);
+		}
+		if(I==6) // Three sculptural wind wheels
+		{
+			for(int K=-1;K<=1;++K)
+			{
+				const double HeightM=K==0?21:13;
+				Part(K*10,0,HeightM*.5,.65,.65,HeightM,Ivory);
+				for(int J=0;J<3;++J)
+				{
+					const double B=120*J+K*22+15, R=B*UE_DOUBLE_PI/180;
+					for(int L=0;L<2;++L) Part(K*10+(1.6+L*3)*FMath::Cos(R),1,HeightM+(1.6+L*3)*FMath::Sin(R),3.1,.28,L?.44:.86,L?Sea:Ivory,B);
+				}
+			}
+		}
+		NewPiece(Origin,true,{{&Site,PropMat}});
+	}
 	BuildLake();
 }
 

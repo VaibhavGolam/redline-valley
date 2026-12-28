@@ -21,7 +21,7 @@ void ARVWorld::FindFalls()
 		FPad Pick{};
 		for (double S = Want - 850; S < Want + 850; S += 10)
 		{
-			if (S < 300 || S > T.Length() - 200 || FMath::Abs(S - T.Spot()) < 110) continue;
+			if (T.InTown(S) || S < 300 || S > T.Length() - 200 || FMath::Abs(S - T.Spot()) < 110) continue;
 			if (Pads.ContainsByPredicate([&](const FPad& P) { return FMath::Abs(P.S - S) < 62; })) continue;
 			double Turn = 0;
 			for (double Q = -20; Q <= 20; Q += 10) Turn = FMath::Max(Turn, FMath::Abs(Wrap(T.Angle(S + Q) - T.Angle(S))));

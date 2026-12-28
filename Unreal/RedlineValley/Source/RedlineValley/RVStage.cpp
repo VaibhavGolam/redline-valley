@@ -62,7 +62,7 @@ void FRVStage::Begin(const FString& ProfilePath,const FRVCarState& P,bool bCanRa
 	Furthest=Start=P.Main;
 	bPractice=Start>0;
 	bRanked=bCanRank && !bPractice && !ProfilePath.IsEmpty();
-	Base=ProfilePath+TEXT(".")+T.Key();
+	Base=ProfilePath+TEXT(".pass16.")+T.Key();
 	// Find a straight for the trap and a sequence of linked bends for the drift section.
 	double Straight=1.e8, Turns=-1;
 	for(double S=Length*.09; S<Length*.30; S+=15)

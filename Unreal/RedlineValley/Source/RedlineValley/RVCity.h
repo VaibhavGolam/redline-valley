@@ -12,6 +12,9 @@ namespace RVCity
 	double Snap(FVector2D Goal);
 	double Stop(int32 Place);
 	FString Check();
+	struct FTarget { double S; FString Name; };
+	TArray<FTarget> Destinations(int32 Town);
+	int32 NearestTown(double S);
 }
 
 struct FRVNavigator

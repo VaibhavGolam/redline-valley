@@ -115,8 +115,8 @@ struct FRVProfile
 	TMap<FString, TSet<int32>> Parts;     // parts paid for: row * 100 + choice
 	double BestTime = 0;                  // Amboli, bottom to top
 	TMap<FString, double> Times;          // the other roads, by "amba.down"
-	double Best(const FString& Road) const { const double* T = Road == TEXT("amboli.up") ? &BestTime : Times.Find(Road); return T ? *T : 0; }
-	void SetBest(const FString& Road, double Time) { if (Road == TEXT("amboli.up")) BestTime = Time; else Times.Add(Road, Time); }
+	double Best(const FString& Road) const { const double* T = Times.Find(TEXT("pass16.") + Road); return T ? *T : 0; }
+	void SetBest(const FString& Road, double Time) { Times.Add(TEXT("pass16.") + Road, Time); }
 	FString Ghat;                         // the road driven last
 	int32 Rank = 0;                       // the place on the ghat ladder, 0 for a newcomer
 	TMap<FString, int32> Beaten;          // rivals, and how often

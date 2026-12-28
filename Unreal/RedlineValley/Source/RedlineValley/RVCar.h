@@ -31,7 +31,7 @@ UENUM()
 enum class ERVScreen : uint8 { Title, Driving, Paused, Finished, Garage, Settings, Wardrobe, Lobby, Roads, Legends, Career, Roam };
 
 enum class ERVRow : uint8 { Start, Friends, Car, Garage, Driver, Settings, Quit, Resume, Restart, Menu, Option, Defaults, Back, Part, Look, Shuffle, Keep, Host, Join, Code, Ready, Leave, Nearby, Paste, Name, Road, Ghat, Board, Legend, Replay, Roam, Place,
-	Mode, Career, Daily, Contract, Condition, Info, NewCar, UsedCar, Repair, Service, FixAll, Grow, Sell, Special, Paintwork };
+	Mode, Network, DriftRace, CleanRace, Career, Daily, Contract, Condition, Info, NewCar, UsedCar, Repair, Service, FixAll, Grow, Sell, Special, Paintwork };
 struct FRVMenuRow
 {
 	ERVRow Id;
@@ -97,10 +97,16 @@ public:
 	void PanelDamage();
 	void StartSolo();
 	// Free roam: the town with no clock and no finish. Which place it began at, -1 when not roaming.
+	bool bRacePicker = false, bNetwork = false;
+	int32 Challenge = 0; // 1 drift, 2 clean sprint
+	int32 DriftGoal() const;
+	void Junction(bool bArrival, bool bReverse = false);
 	int32 Roam = -1;
+	static constexpr int32 PassDrive = 100;
 	bool Roaming() const { return Roam >= 0; }
 	void OpenRoam();
 	FRVNavigator GPS;
+	int32 NavTown=-1, NavSite=0, AtlasTown=-1;
 	TArray<uint8> CityPCM;
 	int32 SpeechAt=0, SpeechEnd=0, Chatter=0;
 	float SpeechGain=0;
@@ -192,7 +198,8 @@ public:
 	// The loading curtain: it closes, the work is done behind it, and it opens again.
 	void Through(const FString& Title, TFunction<void()> Do);
 	// Another road: the old one is taken down and the new one built behind the curtain, then Do runs.
-	void OpenRoad(int32 Ghat, bool bDown, TFunction<void()> Do);
+	bool bReverseSpawn = false;
+	void OpenRoad(int32 Ghat, bool bDown, TFunction<void()> Do, bool bLoop = false);
 	FString CoverStep;     // what is being done now, when it takes several steps
 	float CoverPart = 0;
 	int32 WantGhat = 0; bool bWantDown = false; // the choice on the road screen

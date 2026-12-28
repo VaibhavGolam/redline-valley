@@ -214,17 +214,17 @@ double ARVCar::TitleS() { return FRVTrack::Get().Spot(); }
 
 double ARVCar::BestHere() const { return Profile.Best(FRVTrack::Get().Key()); }
 
-void ARVCar::OpenRoad(int32 Ghat, bool bDown, TFunction<void()> Do)
+void ARVCar::OpenRoad(int32 Ghat, bool bDown, TFunction<void()> Do, bool bLoop)
 {
 	const FRVTrack& T = FRVTrack::Get();
 	const FRVGhat& G = FRVTrack::Ghats()[Ghat];
-	Profile.Ghat = FRVTrack::KeyOf(Ghat, bDown); Profile.Save();
+	if (!bLoop) { Profile.Ghat = FRVTrack::KeyOf(Ghat, bDown); Profile.Save(); }
 	Through(G.Name, Do);
-	if (!World.IsValid() || (T.Ghat == Ghat && T.bDown == bDown)) return;
+	if (!World.IsValid() || (T.Ghat == Ghat && T.bDown == bDown && T.bRegion == bLoop)) return;
 	CoverStep = TEXT("Reading the map");
-	CoverMore.Add({CoverStep, [this, Ghat, bDown]
+	CoverMore.Add({CoverStep, [this, Ghat, bDown, bLoop]
 	{
-		FRVTrack::Open(Ghat, bDown);
+		FRVTrack::Open(Ghat, bDown, bLoop);
 		LoadError = FRVTrack::Get().Error;
 		for (ARVWorld::FStep& S : World->BuildSteps()) CoverMore.Add({S.Text, MoveTemp(S.Do)});
 		CoverMore.Add({TEXT("Nearly there"), [this] { SetGraphics(Graphics, false); }});
@@ -389,7 +389,7 @@ void ARVCar::Finish()
 	JudgeLegend();
 	// A run that began part-way up (testing) is not a record.
 	if(!Racing()) Stage.Complete();
-	if (StartS <= 0 && !bAuto && !bSlide)
+	if (!Challenge && StartS <= 0 && !bAuto && !bSlide)
 	{
 		const double Old = BestHere();
 		const bool bBest = Old <= 0 || P.Time < Old;
@@ -422,6 +422,8 @@ void ARVCar::ReadTestFlags()
 	if (FParse::Value(Cmd, TEXT("rvroads="), File))
 	{
 		RVDrive::TraceRoads(File);
+		if(FParse::Param(Cmd,TEXT("rvregion")))
+			FFileHelper::SaveStringToFile(RVCity::Check(),*(File+TEXT(".gps")));
 		if(FParse::Param(Cmd,TEXT("checkcity")))
 		{
 			FRVTrack::Open(FRVTrack::TownGhat(),false);
@@ -586,7 +588,7 @@ bool ARVCar::RunTour(float DeltaSeconds)
 		for (const FRVHazard& H : RVHazards::All()) { FString Kind = W[i].Mid(4), Off; double Back = 20; if (Kind.Split(TEXT(":"), &Kind, &Off)) Back = FCString::Atod(*Off); if (H.S > StartS && Kind == Kinds[H.Kind]) { TestHazards = H.Set; StartS = H.S - Back; break; } }
 		W.RemoveAt(i--);
 	}
-	Roam = -1;
+	Roam = -1; Challenge = 0;
 	if (W[2] == TEXT("title")) ToTitle(); else StartDrive();
 	// "hands=steer,gear,brake,gas,handbrake,seconds" stops the driver part of the way through a movement;
 	// "look" looks down at the pedals; "swap=.3" stops a part half fitted.
@@ -661,6 +663,24 @@ bool ARVCar::RunTour(float DeltaSeconds)
 		if (W[2].StartsWith(TEXT("career"))) { FString A, B; if (!W[2].Mid(6).Split(TEXT(":"), &A, &B)) A = W[2].Mid(6); ToTitle(); OpenCareer(FCString::Atoi(*A)); MenuIndex = FCString::Atoi(*B); }
 		if (W[2] == TEXT("payslip")) { P.Time = 702.4; P.Damage = .22; P.Dents[1] = .6; P.S = FRVTrack::Get().Length(); Earn(2750, TEXT("Clean kilometres")); Earn(3120, TEXT("Drifts")); Gain(170); Finish(); }
 		// "roam3" begins a free drive at the fourth place, "places3" shows the list, "placed3" the list from a pause.
+		if (W[2].StartsWith(TEXT("valley")))
+		{
+			const auto& Region=FRVTrack::Get();
+			if (Region.bRegion)
+			{
+				const int32 D=FCString::Atoi(*W[2].Mid(6));
+				if(Region.Hubs.IsValidIndex(D)) StartS=Region.Hubs[D].Centre+StartS;
+				Roam=PassDrive; StartDrive();
+				if(W[2].EndsWith(TEXT("atlas"))) OpenRoam();
+				if(W[2].EndsWith(TEXT("zoom"))) { OpenRoam(); AtlasTown=D+1; MenuIndex=0; }
+				if(W[2].EndsWith(TEXT("nav"))) { NavTown=(D+2)%8; const auto Target=RVCity::Destinations(NavTown)[0]; Navigate(Target.S,Target.Name); }
+			}
+		}
+		if (W[2] == TEXT("races")) { ToTitle(); bRacePicker = true; }
+		if (W[2] == TEXT("network")) { ToTitle(); Junction(false); }
+		if (W[2] == TEXT("connect")) { Roam = PassDrive; StartS = FRVTrack::Get().Length()-12; StartDrive(); Junction(true); ChooseMenu(); }
+		if (W[2] == TEXT("driftattack") || W[2] == TEXT("cleanrace")) { Challenge = W[2] == TEXT("driftattack") ? 1 : 2; StartSolo(); }
+		if (W[2] == TEXT("gate")) { Roam = PassDrive; StartS = FRVTrack::Get().Length()-12; StartDrive(); Junction(true); }
 		if (W[2].StartsWith(TEXT("roam"))) StartRoam(FCString::Atoi(*W[2].Mid(4)));
 		if (W[2].StartsWith(TEXT("gps"))) { StartRoam(0); const int32 Dest=FMath::Clamp(FCString::Atoi(*W[2].Mid(3)),0,11); Navigate(RVCity::Stop(Dest),FRVTrack::Places()[Dest].Name); }
 		if (W[2].StartsWith(TEXT("places"))) { ToTitle(); OpenRoam(); MenuIndex = FCString::Atoi(*W[2].Mid(6)); }
@@ -789,18 +809,19 @@ void ARVCar::Message(const FString& Text)
 
 void ARVCar::StartDrive()
 {
-	GPS={};
+	GPS={}; NavTown=-1; NavSite=0;
 	SpeechAt=SpeechEnd=0; StreetWait=1; BellTime=8;
 	if(FRVTrack::Get().Town>0 && CityPCM.IsEmpty()) FFileHelper::LoadFileToArray(CityPCM,*(FPaths::ProjectContentDir()/TEXT("Data/city.pcm")));
 	const bool bManual = bWantManual;
 	BookDrive();
 	FRVTrack::OpenStreets(Foe < 0 && !Link.IsUp()); // races keep to the main road
-	P = Roaming() ? RVDrive::Arrive(Roam, CarIndex, Tune) : RVDrive::Start(StartS, CarIndex, Tune);
+	P = Roaming() && Roam != PassDrive ? RVDrive::Arrive(Roam, CarIndex, Tune) : RVDrive::Start(StartS, CarIndex, Tune);
+	if (Roam == PassDrive && bReverseSpawn) { P.X -= 4.3*FMath::Cos(P.A); P.Z += 4.3*FMath::Sin(P.A); P.A=RV::Wrap(P.A+UE_DOUBLE_PI); P.Slope=-P.Slope; }
 	Wound();
 	OpenBooks();
 	P.Compound=Option(RVOpt::Compound);
 	if(GhostCar){GhostCar->Destroy();GhostCar=nullptr;}
-	Stage.Begin((Foe>=0 || Link.IsUp() || Roaming())?FString():Profile.SavePath(),P,!bAuto && !bSlide && !Tour.Num() && Foe<0 && !Link.IsUp() && !Roaming() && StartS<=0);
+	Stage.Begin((Challenge || Foe>=0 || Link.IsUp() || Roaming())?FString():Profile.SavePath(),P,!bAuto && !bSlide && !Challenge && !Tour.Num() && Foe<0 && !Link.IsUp() && !Roaming() && StartS<=0);
 	MirrorDue[0]=MirrorDue[1]=0;
 	++Drives;
 	PlaceHazards(1 + Drives % 2);
@@ -828,7 +849,7 @@ void ARVCar::ToTitle()
 {
 	BookDrive();
 	LeaveLegend();
-	GoAt = 0; Roam = -1;
+	GoAt = 0; Roam = -1; bRacePicker = bNetwork = false; Challenge = 0;
 	HideOthers();
 	if (bDeal || (FRVProfile::bShop && Spec().Id != Profile.Current && Tour.Num() == 0)) { bDeal = false; LoadCar(FRVFleet::Get().Find(Profile.Current)); }
 	Screen = ERVScreen::Title;
@@ -960,10 +981,9 @@ void ARVCar::Tick(float DeltaSeconds)
 			Acc -= 1.0 / 120;
 			if (P.bFinished && Roaming())
 			{
-				// The far end of the ghat is no finish here: the car stops, and may turn round.
 				P.bFinished = false;
 				P.X -= 2 * FMath::Sin(FRVTrack::Get().Angle(P.S)); P.Z -= 2 * FMath::Cos(FRVTrack::Get().Angle(P.S)); P.S = P.Main = P.S - 2;
-				Message(TEXT("The road ends here. Turn round, or pause and go to a place"));
+				Acc = 0; Junction(true); return;
 			}
 			if (P.bFinished)
 			{
@@ -995,7 +1015,15 @@ void ARVCar::Tick(float DeltaSeconds)
 	UpdateEffects(Dt);
 	if (Roaming() && Screen==ERVScreen::Driving)
 	{
-		GPS.Update(P,Dt);
+		if (!FRVTrack::Get().bRegion && !FRVTrack::IsStreet(P.S) && P.S < 2 && P.Time > 2 && FMath::Cos(P.A - FRVTrack::Get().Angle(0)) < -.4)
+		{
+			P.V = P.Lat = 0;
+			P.S = P.Main = 5;
+			const auto Start = FRVTrack::Get().At(5);
+			P.X = Start.X; P.Z = Start.Y;
+			Junction(true, true); return;
+		}
+		if (GPS.Active()) GPS.Update(P,Dt);
 		if(GPS.Active() && GPS.Turn==TEXT("Arrived")) { Message(TEXT("Arrived at ")+GPS.Name); GPS.Goal=-1; }
 	}
 	UpdateAudio(Dt);
