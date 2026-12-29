@@ -466,7 +466,7 @@ void ARVCar::WardrobeView(float Dt)
 
 void ARVCar::DressDriver()
 {
-	Person.Wear(Profile.Look, this, Driver, DriverHead);
+	Person.Wear(Profile.Look, this, Driver, DriverHead, true);
 	PersonKept.Reset();
 	Person.Collect(PersonKept);
 }

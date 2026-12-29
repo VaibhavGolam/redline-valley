@@ -7,6 +7,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -129,6 +130,13 @@ ARVWorld::ARVWorld()
 	Fog->StartDistance = 3000.f;
 	Fog->FogMaxOpacity = .85f;
 
+	CloudLayer = CreateDefaultSubobject<UVolumetricCloudComponent>(TEXT("HighCloud"));
+	CloudLayer->SetupAttachment(Root);
+	CloudLayer->SetVisibility(false);
+	CloudLayer->SetViewSampleCountScale(.38f);
+	CloudLayer->SetReflectionViewSampleCountScale(.15f);
+	CloudLayer->SetShadowViewSampleCountScale(.24f);
+	CloudLayer->SetTracingMaxDistance(32.f);
 	SkyDome = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SkyDome"));
 	SkyDome->SetupAttachment(Root);
 	SkyDome->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -150,8 +158,8 @@ ARVWorld::ARVWorld()
 	Post->SetupAttachment(Root);
 	Post->bUnbound = true;
 	FPostProcessSettings& S = Post->Settings;
-	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = .28f;
-	S.bOverride_BloomIntensity = true; S.BloomIntensity = .5f;
+	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = .21f;
+	S.bOverride_BloomIntensity = true; S.BloomIntensity = .36f;
 	// The ACES filmic curve, held at its reference shape.
 	S.bOverride_FilmSlope = true; S.FilmSlope = .88f;
 	S.bOverride_FilmToe = true; S.FilmToe = .55f;
@@ -172,7 +180,7 @@ void ARVWorld::BeginPlay()
 	Super::BeginPlay();
 	const double T0 = FPlatformTime::Seconds();
 
-	RoadMat = RVMaterials::Get(TEXT("M_RV_Road"));
+	RoadMat = RVMaterials::Get(TEXT("MI_RV_Asphalt"));
 	LandMat = RVMaterials::Get(TEXT("M_RV_Land"));
 	StoneMat = RVMaterials::Get(TEXT("M_RV_Stone"));
 	ConcreteMat = RVMaterials::Get(TEXT("MI_Concrete"));
@@ -318,7 +326,10 @@ void ARVWorld::UpdateWeather(float Dt)
 	switch (Weather)
 	{
 	case 1: WantCloud = .86; break;
-	case 2: WantCloud = .97; WantRain = .6; break;
+	case 5: WantCloud = .68; break;
+	case 6: WantCloud = 1; break;
+	case 7: WantCloud = 1; WantRain = .86; break;
+	case 2: WantCloud = .97; WantRain = .36; break;
 	case 3: WantCloud = 1; WantRain = 1; break;
 	case 4:
 	{
@@ -328,17 +339,22 @@ void ARVWorld::UpdateWeather(float Dt)
 		break;
 	}
 	}
-	const double WantMist = WantRain > 0 || Rain > .004 ? 0 : FogHour();
-	if (bSnap) { Cloud = WantCloud; Rain = WantRain; Wet = Rain > 0 ? FMath::Min(1.0, .55 + .45 * Rain) : 0; Mist = WantMist; bSnap = false; }
+	const double WantSnow = Weather == 6 ? 1. : 0.;
+	if (bSnap) { Snow = WantSnow; Cover = WantSnow; }
+	Snow += FMath::Clamp(WantSnow - Snow, -Dt / 6., Dt / 8.);
+	Cover += FMath::Clamp(Snow - Cover, -Dt / 90., Dt / 35.);
+	const double WantMist = Weather == 5 ? .94 : Weather == 6 ? .38 : WantRain > 0 || Rain > .004 ? 0 : FogHour();
+	if (bSnap) { Cloud = WantCloud; Rain = WantRain; Wet = Snow > 0 ? .44 : Rain > 0 ? FMath::Min(1.0, .55 + .45 * Rain) : 0; Mist = WantMist; bSnap = false; }
 	Cloud += FMath::Clamp(WantCloud - Cloud, -double(Dt) / 7, double(Dt) / 5);
 	Mist += FMath::Clamp(WantMist - Mist, -double(Dt) / 5, double(Dt) / 16);
 	Rain += FMath::Clamp(((Cloud > .6 && Mist < .04) || WantRain < Rain ? WantRain : 0) - Rain, -double(Dt) / 6, double(Dt) / 6);
-	const double Soaked = Rain > .02 ? FMath::Min(1.0, .55 + .45 * Rain) : 0;
+	const double Soaked = FilmTarget >= 0 ? double(FilmTarget) : Snow > .1 ? .44 : Rain > .02 ? FMath::Min(1.0, .55 + .45 * Rain) : 0;
 	Wet += FMath::Clamp(Soaked - Wet, -double(Dt) / 85, double(Dt) * .09 * (.3 + Rain));
 	const double ShowWet = bIndoors ? 0 : Wet, ShowRain = bIndoors ? 0 : Rain;
 	if (Shared)
 	{
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Shared, TEXT("Wet"), float(ShowWet));
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Shared, TEXT("Snow"), bIndoors ? 0.f : float(Cover));
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Shared, TEXT("Rain"), float(ShowRain));
 	}
 
@@ -375,7 +391,7 @@ void ARVWorld::StartClock()
 
 void ARVWorld::DrawRain(const FRainView& View, float Dt)
 {
-	const bool bOn = Rain > .01 && !bIndoors && !View.bHide;
+	const bool bOn = Rain + Snow > .01 && !bIndoors && !View.bHide;
 	if (Streaks->IsVisible() != bOn) { Streaks->SetVisibility(bOn); Splashes->SetVisibility(bOn); }
 	const FVector Moved = (View.Eye - EyeWas) / FMath::Max(.001f, Dt);
 	EyeWas = View.Eye;
@@ -387,11 +403,11 @@ void ARVWorld::DrawRain(const FRainView& View, float Dt)
 	const FLinearColor Lit = RainLight();
 	const float Beam = Night() > .5 ? 16.f : Gloom() > .5 ? 1.2f : 0.f;
 	StreakMat->SetScalarParameterValue(TEXT("Clock"), float(RainClock));
-	StreakMat->SetScalarParameterValue(TEXT("Amount"), float(Rain) * RainPart);
+	StreakMat->SetScalarParameterValue(TEXT("Amount"), float(FMath::Min(1., Rain + Snow)) * RainPart);
 	StreakMat->SetVectorParameterValue(TEXT("Eye"), FLinearColor(Mod(View.Eye.X, Box.X), Mod(View.Eye.Y, Box.Y), Mod(View.Eye.Z, Box.Z)));
 	StreakMat->SetVectorParameterValue(TEXT("Ride"), FLinearColor(Ride));
-	StreakMat->SetVectorParameterValue(TEXT("Wind"), FLinearColor(180 + 170 * Rain, 120 * FMath::Sin(RainClock * .21), 0));
-	StreakMat->SetVectorParameterValue(TEXT("Lit"), Lit);
+	StreakMat->SetVectorParameterValue(TEXT("Wind"), FLinearColor(180 + 170 * Rain, 120 * FMath::Sin(RainClock * .21), Snow / FMath::Max(.001, Rain+Snow)));
+	StreakMat->SetVectorParameterValue(TEXT("Lit"), FMath::Lerp(Lit, FLinearColor(.84f,.9f,1.f,.83f),float(Snow)));
 	StreakMat->SetVectorParameterValue(TEXT("CarAt"), FLinearColor(Car.X, Car.Y, Car.Z, View.Half));
 	StreakMat->SetVectorParameterValue(TEXT("CarWay"), FLinearColor(View.Forward.X, View.Forward.Y, View.Forward.Z, View.Wide));
 	StreakMat->SetScalarParameterValue(TEXT("Roof"), View.Roof);
@@ -422,9 +438,16 @@ void ARVWorld::SetTimeOfDay(int32 Preset, bool bNow)
 	if (Mix > .5) HourWas = TimeOfDay;
 	TimeOfDay = Next; Mix = 0; MixFor = 4;
 }
+void ARVWorld::SetAtmospherics(bool bEnabled)
+{
+	if (bEnabled) CloudLayer->SetMaterial(RVMaterials::Get(TEXT("MI_RV_Cloud")));
+	CloudLayer->SetVisibility(bEnabled);
+	ShownCloud = -1;
+}
+
 void ARVWorld::SetWeather(int32 Kind, bool bNow)
 {
-	Weather = FMath::Clamp(Kind, 0, 4);
+	Weather = FMath::Clamp(Kind, 0, 7);
 	if (bNow || GetWorld()->GetTimeSeconds() < 2) bSnap = true;
 }
 
@@ -532,7 +555,7 @@ void ARVWorld::ApplyLight()
 	Fog->SetFogMaxOpacity(FMath::Lerp(.85f, .985f, FMath::Min(1.f, M * 2)));
 	// The edge of light the sky draws round paint, skin and cloth.
 	if (Shared) UKismetMaterialLibrary::SetVectorParameterValue(this, Shared, TEXT("Rim"), bIndoors ? FLinearColor(.10f, .11f, .12f) : FMath::Lerp(Tone(&FPreset::Fog), Lit, K) * FMath::Lerp(.75f, 1.2f, Dark));
-	const bool bShafts = bBeams && M > .05f;
+	const bool bShafts = bBeams && (M > .05f || (R > .62f && CloudLayer->IsVisible()));
 	if (Fog->bEnableVolumetricFog != bShafts)
 	{
 		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricFog"))) V->Set(bShafts ? 1 : 0, ECVF_SetByCode);

@@ -507,7 +507,7 @@ void FRVLink::Read(double Now, const FPlace& From, const uint8* Data, int32 Num)
 		TArray<int32> Row;
 		for (int32 i = 0; i < Count && i < Most; ++i) { const uint8 V = R.Get<uint8>(); if (V < Most) Row.AddUnique(V); }
 		if (R.bBad || IsHost() || Id<=Race || !FMath::IsFinite(Epoch) || Count>Most || AI>2 || Flow>3 || Count+AI>Most || !Row.Contains(MyId)) return;
-		Race = Id; RaceAt = Now + FMath::Max(0.0, Wait - Who->Trip / 2); RaceTime = FMath::Min<int32>(Time, 5); RaceSky = FMath::Min<int32>(Sky, 4); RaceHazards = FMath::Min<int32>(Set, 2);
+		Race = Id; RaceAt = Now + FMath::Max(0.0, Wait - Who->Trip / 2); RaceTime = FMath::Min<int32>(Time, 5); RaceSky = FMath::Min<int32>(Sky, 7); RaceHazards = FMath::Min<int32>(Set, 2);
 		Grid = Row; HostStart=Epoch; RaceAI=AI; RaceTraffic=Flow; for(auto& B:Rivals) B=FMate{};
 		for (FMate& M : Mates) M.Past.Reset();
 		break;

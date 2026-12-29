@@ -23,7 +23,7 @@ const TArray<FRVOption>& RVSettings::List()
 	TArray<FString> Dial = {TEXT("Off")};
 	Dial.Append(FRVRadio::Stations());
 	static const TArray<FRVOption> All = {
-		Pick(TEXT("quality"), 0, TEXT("Graphics"), TEXT("Shadows, plants, reflections and sharpness together. Medium suits a laptop RTX 3050."), 2, {TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Ultra")}),
+		Pick(TEXT("quality"), 0, TEXT("Graphics"), TEXT("High for racing. Ultra adds Lumen, virtual shadows and volumetric clouds."), 2, {TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Ultra")}),
 		Pick(TEXT("upscale"), 0, TEXT("Upscaling"), HasDlss() ? TEXT("How the picture is brought up to your screen's size. DLSS suits your RTX card; at a resolution scale of 100% it only smooths edges.") : TEXT("How the picture is brought up to your screen's size. TSR is sharper, TAA is faster."), 0, HasDlss() ? TArray<FString>{TEXT("TSR"), TEXT("TAA"), TEXT("DLSS")} : TArray<FString>{TEXT("TSR"), TEXT("TAA")}),
 		Slide(TEXT("scale"), 0, TEXT("Resolution scale"), TEXT("Automatic lowers it a little when the game drops under 60 frames a second."), 45, 45, 100, 5, TEXT("%")),
 		Pick(TEXT("window"), 0, TEXT("Display"), TEXT("Borderless makes switching to other programs quicker."), 0, {TEXT("Fullscreen"), TEXT("Borderless"), TEXT("Window")}),
@@ -54,7 +54,7 @@ const TArray<FRVOption>& RVSettings::List()
 
 		Pick(TEXT("gearbox"), 3, TEXT("Transmission"), TEXT("Manual: hold left click for the clutch and move the mouse like a gear lever. 1 to 5, N and 0 work too."), 0, {TEXT("Automatic"), TEXT("Manual")}),
 		Pick(TEXT("time"), 3, TEXT("Time of day"), TEXT("Day passes goes from morning to night by itself, with fog at dusk and dawn. T changes it while driving."), 1, {TEXT("Sunrise"), TEXT("Morning"), TEXT("Afternoon"), TEXT("Evening"), TEXT("Night"), TEXT("Day passes")}),
-		Pick(TEXT("weather"), 3, TEXT("Weather"), TEXT("Rain makes the road slippery. Changing lets showers pass over as you climb."), 4, {TEXT("Clear"), TEXT("Overcast"), TEXT("Rain"), TEXT("Monsoon"), TEXT("Changing")}),
+		Pick(TEXT("weather"), 3, TEXT("Weather"), TEXT("Rain makes the road slippery. Changing lets showers pass over as you climb."), 4, {TEXT("Clear"), TEXT("Overcast"), TEXT("Light rain"), TEXT("Monsoon"), TEXT("Changing"), TEXT("Fog"), TEXT("Snow"), TEXT("Thunderstorm")}),
 		Pick(TEXT("traffic"), 3, TEXT("Traffic"), TEXT("Buses, lorries, cars and two-wheelers in both directions. Races are always without."), 2, {TEXT("Off"), TEXT("Light"), TEXT("Normal"), TEXT("Busy")}),
 		Pick(TEXT("hazards"), 3, TEXT("Road hazards"), TEXT("Landslides, fallen trees, streams, potholes and cows in the lane. They change places from drive to drive, and are there in races too."), 1, OffOn),
 		Pick(TEXT("units"), 3, TEXT("Speed"), TEXT("What the speedometer counts in."), 0, {TEXT("km/h"), TEXT("mph")}),

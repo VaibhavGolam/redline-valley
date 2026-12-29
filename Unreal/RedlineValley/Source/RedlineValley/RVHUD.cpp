@@ -458,7 +458,7 @@ void ARVHUD::DrawTitle()
 	Text((Car->bRacePicker ? FString(TEXT("RACES  /  ")) : FString()) + FString(G.Name) + TEXT("  \u00B7  ") + Here.Way(), X + 30, Y, 27, Cream, EFace::Heavy, EAlign::Left, true);
 	Text(FString::Printf(TEXT("%.2f km   \u00B7   %d m to %d m"), G.Km, FMath::RoundToInt32(Here.Height(0)), FMath::RoundToInt32(Here.Height(Here.Length()))) + (Best > 0 ? TEXT("   \u00B7   best ") + Fmt(Best) : FString()), X + 30, Y + 34, 18, Gold, EFace::Bold, EAlign::Left, true);
 	List(X, Y + 72, Wide, Car->MenuRows().Num() > 10 ? 47 : 51, true);
-	static const FString Version = TEXT("0.21.0");
+	static const FString Version = TEXT("0.22.0");
 	Text(TEXT("V") + Version + TEXT("   /   GHAT RACING"),W()-46,72,16,Dim,EFace::Heavy,EAlign::Right,true);
 	Coins(W() - 40, 104);
 
@@ -808,16 +808,63 @@ void ARVHUD::DrawDriving()
 		const bool bSolo=!Car->Racing() && !bRoam;
 		const float Y=bRoam && Car->GPS.Active() && T.bRegion ? 185 : 150;
 		const FString Compound=RVSettings::Text(RVOpt::Compound,P.Compound);
-		const bool bHot=P.Fade>.05 || P.TyreC>121 || P.Wear>.75;
-		Rounded(42,Y,430,bSolo?104:42,Fade(Ink,.78f));
-		Text(FString::Printf(TEXT("%s   %.0f C   /   %.0f%% worn     Brakes  %.0f C%s"),*Compound,P.TyreC,P.Wear*100,P.DiscC,P.Fade>.05?TEXT("  FADE"):TEXT("")),56,Y+10,17,bHot?Gold:Cream,EFace::Bold);
+		const FLinearColor Alert(1.f,.24f,.14f), Cool(.29f,.83f,.95f);
+		const FLinearColor RubberHeat = P.TyreC>121 ? Alert : P.TyreC>105 ? Gold : Cool;
+		const FLinearColor WearTint = P.Wear>=.9 ? Alert : P.Wear>.75 ? Gold : Cool;
+		const FLinearColor DiscHeat = P.Fade>.05 ? Alert : Cool;
+		Rounded(42,Y,516,bSolo?126:62,Fade(Ink,.9f));
+		auto Metric = [&](float X, int32 Icon, const TCHAR* Label, const FString& Value, FLinearColor Hue)
+		{
+			if (Icon) Fill(X-1,Y+12,1,37,Fade(Cream,.22f));
+			const float CX=X+21, CY=Y+30;
+			auto Stroke = [&](float A,float B,float C,float D,float Thick=2.f)
+			{
+				Canvas->K2_DrawLine(FVector2D(CX+A,CY+B)*U,FVector2D(CX+C,CY+D)*U,Thick*U,Hue);
+			};
+			auto Ring = [&](float R, float Offset)
+			{
+				Picture(TEXT("dot"),CX-R,CY+Offset-R,R*2,R*2,Hue);
+				Picture(TEXT("dot"),CX-R+2,CY+Offset-R+2,R*2-4,R*2-4,Ink);
+			};
+			if (Icon==0)
+			{
+				Ring(11,0); Ring(5,0);
+				for(int32 J=0;J<6;++J)
+				{
+					const float A=J*UE_PI/3;
+					Stroke(5*FMath::Cos(A),5*FMath::Sin(A),10*FMath::Cos(A),10*FMath::Sin(A));
+				}
+			}
+			else if (Icon==1)
+			{
+				Ring(5,6); Stroke(0,7,0,-10,3); Stroke(0,-10,4,-10);
+				Stroke(4,-5,8,-5); Stroke(4,0,7,0);
+			}
+			else if (Icon==2)
+			{
+				Stroke(-8,-10,-8,10); Stroke(8,-10,8,10);
+				for(int32 J=-8;J<=7;J+=6){ Stroke(-7,J,0,J+4); Stroke(0,J+4,7,J); }
+			}
+			else
+			{
+				Ring(10,0); Ring(4,0); Stroke(6,-8,10,-4,5); Stroke(10,-5,10,4,5);
+			}
+			Text(Label,X+40,Y+8,14,Fade(Cream,.83f),EFace::Bold);
+			Text(Value,X+40,Y+26,21,Icon && Hue!=Cool ? Hue : Cream,EFace::Bold);
+		};
+		Metric(42,0,TEXT("COMPOUND"),Compound,Gold);
+		Metric(175,1,TEXT("TYRE TEMP"),FString::Printf(TEXT("%.0f\u00B0C"),P.TyreC),RubberHeat);
+		Metric(302,2,TEXT("TYRE WEAR"),FString::Printf(TEXT("%.0f%%"),P.Wear*100),WearTint);
+		Fill(342,Y+52,72,3,Fade(Cream,.22f));
+		if(P.Wear>0) Fill(342,Y+52,72*P.Wear,3,WearTint);
+		Metric(429,3,P.Fade>.05 ? TEXT("BRAKE FADE") : TEXT("BRAKE TEMP"),FString::Printf(TEXT("%.0f\u00B0C"),P.DiscC),DiscHeat);
 		if(bSolo)
 		{
 			const bool bDelta=Run.Best.Num()>0;
 			FString Head=FString::Printf(TEXT("%s  S%d / 3"),Run.bPractice?TEXT("PRACTICE"):TEXT("STAGE"),FMath::Min(3,Run.Sector+1));
 			if(bDelta) Head+=FString::Printf(TEXT("       PB  %+.2fs"),Run.Delta);
 			if(Car->Option(RVOpt::Wheel)) Head+=Car->USB.Connected()?(Car->USB.HasForce()?TEXT("   WHEEL + FFB"):TEXT("   WHEEL")):TEXT("   NO WHEEL");
-			Text(Head,56,Y+39,18,bDelta && Run.Delta>0?FLinearColor(1.f,.34f,.24f):Gold,EFace::Heavy);
+			Text(Head,56,Y+64,18,bDelta && Run.Delta>0?FLinearColor(1.f,.34f,.24f):Gold,EFace::Heavy);
 			FString Line=TEXT("Finish straight");
 			if(P.Time<Run.BannerEnd) Line=Run.Banner;
 			else if(Run.Gate<3)
@@ -828,7 +875,7 @@ void ARVHUD::DrawDriving()
 				else Line=FString::Printf(TEXT("AVERAGE   %.1f km/h     /    %.0f m"),G.Value,G.End-P.Main);
 			}
 			if(Run.bSaveError) Line=TEXT("Could not write stage records");
-			Text(Line,56,Y+70,17,Cream,EFace::Bold);
+			Text(Line,56,Y+92,17,Cream,EFace::Bold);
 			for(int32 I=0;I<3;++I)
 			{
 				const float X=46+400*Run.Gates[I].Begin/Long;
@@ -969,7 +1016,7 @@ void ARVHUD::DrawRace()
 	}
 	else if (bNow && Left > -1) Text(TEXT("GO"), W() / 2, H() * .24f, 190, Fade(Gold, float(1 + Left)), EFace::Heavy, EAlign::Centre, true);
 
-	float Y = 202; // below the tyre and brake line
+	float Y = 222; // below the tyre and brake line
 	if (bNow && Left <= 0 && Car->Field.Num())
 	{
 		const TArray<FRVStanding> All = Car->Standings();

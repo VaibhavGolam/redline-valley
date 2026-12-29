@@ -194,9 +194,11 @@ def weather(mat, name):
         path = FOLDER + "/MPC_RV"
         _weather = unreal.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset("MPC_RV", FOLDER, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
         have = [str(p.get_editor_property("parameter_name")) for p in _weather.get_editor_property("scalar_parameters")]
-        if have != ["Wet", "Rain"]:
-            rows = []
-            for n in ("Wet", "Rain"):
+        if not {"Wet", "Rain", "Snow"}.issubset(have):
+            rows = list(_weather.get_editor_property("scalar_parameters"))
+            for n in ("Wet", "Rain", "Snow"):
+                if n in have:
+                    continue
                 p = unreal.CollectionScalarParameter()
                 p.set_editor_property("parameter_name", n)
                 p.set_editor_property("default_value", 0.0)
@@ -311,7 +313,12 @@ float3 c=0;float3 n=N;float r=.92;float hollow=1;
  float3 fn=normalize(N+float3(tb,0)*(1-open)*(1-bare));
  c=lerp(fc,c,near);n=normalize(lerp(fn,n,near));
 }
-OutA=lerp(1,hollow,near);c*=1-.38*Wet;OutN=n;OutR=lerp(r,.55,Wet*.8);
+// Moss collects on upward shelves, exposed rock on steep cuts.
+float moss=smoothstep(.42,.68,mid.g*.7+big.g*.3)*smoothstep(.2,.72,N.z)*VCol.r;
+c*=lerp(float3(1,1,1),float3(.59,.87,.44),moss*.67);
+float frost=smoothstep(.15,.86,N.z+.23*(mid.r-.5))*smoothstep(.05,.95,Snow);
+OutA=lerp(1,hollow,near);c*=1-.38*Wet;OutN=normalize(lerp(n,N,.56*frost));OutR=lerp(lerp(r,.55,Wet*.8),.88,frost);
+c=lerp(c,float3(.56,.64,.71)*(.77+.35*mid.g),frost);
 return c;
 """
 # Asphalt with wheel tracks, repairs, dusty edges and worn paint. uv.x = metres from the
@@ -352,6 +359,15 @@ float low=big.g*.42+mid.g*.4+track*.3+(TEX(Noise,xy,2.3).r-.5)*.22;
 // Shallow sheet flow collects in tyre channels and along both shoulders.
 float gutter=smoothstep(2.6,4.45,edge)*(1-dust);
 float pool=smoothstep(.64-.21*Wet,.72-.19*Wet,low+.11*gutter+.045*track)*smoothstep(.12,.72,Wet)*(1-fallen);
+pool=saturate(pool*PuddleDepth)*(1-.8*dust);
+// Finer exposed aggregate in the verge, with a mip-filtered high frequency normal.
+float detail=(1-smoothstep(7.,24.,length(Rel)*.01))*Aggregate;
+float2 chip=BUMP(AsphaltN,yx,.83).yx;
+b.xy+=detail*chip*(.26+.48*dust);
+float fissure=abs(mid.g-.52+.026*(a.r-a.g));
+float split=(1-smoothstep(.001,.007+fwidth(fissure),fissure))*detail*smoothstep(.49,.7,big.g)*(1-paint);
+c*=1-.58*split;
+r=lerp(r,.92,split);
 float sheen=Wet*(.45+.55*pool)*(1-.52*dust);
 float film=Wet*(1-pool);
 c*=lerp(float3(1,1,1),float3(.32,.42,.52),Wet*(1-.52*paint));c*=1-.42*pool;
@@ -370,6 +386,9 @@ float2 rn=0;
  rn+=(float2(TEX(Noise,xy,1.7).r,TEX(Noise,yx,2.1).g)-.5)*.05*Rain;
 }
 OutN=normalize(N+float3(b.xy,0)*lerp(.78,.18,Wet)*(1-.92*pool)+float3(rn,0)*lerp(.07,.19,pool));OutR=r;OutA=lerp(saturate(.25+rough.r*.85),1,pool);
+float slush=Snow*smoothstep(.23,.86,mid.r*.5+.45*dust+.22*big.r+.24)*(1-.91*track)*(1-.72*paint);
+c=lerp(c,float3(.51,.57,.63)*(.8+.28*rough.r),slush);
+OutR=lerp(OutR,.84,slush);OutA*=1-.4*split;
 float grazing=pow(1-saturate(dot(normalize(-Rel),OutN)),4);
 c+=float3(.032,.054,.078)*sheen*grazing*(.72+.28*mid.g);
 return c;
@@ -409,7 +428,11 @@ def world_material(name, code, textures, params, uv=False, **props):
     link(vc, "A", join, "B")
     inputs["VCol"] = join
     inputs["Wet"] = weather(mat, "Wet")
+    if name in ("M_RV_Land", "M_RV_Road"):
+        inputs["Snow"] = weather(mat, "Snow")
     if uv:
+        inputs["PuddleDepth"] = scalar(mat, "PuddleDepth", 1.)
+        inputs["Aggregate"] = scalar(mat, "Aggregate", 1.)
         inputs["RoadUV"] = node(mat, unreal.MaterialExpressionTextureCoordinate)
         inputs["Rain"] = weather(mat, "Rain")
         inputs["T"] = node(mat, unreal.MaterialExpressionTime)
@@ -528,12 +551,27 @@ return C*(1-v.a)+v.rgb;
 
 def surface(name, **props):
     """Vertex colour (sRGB) x Tint. The second uv set carries metalness and roughness."""
+    if name == "M_RV_Surface":
+        surface("M_RV_Tyre")
     coat = props.pop("coat", False)
     mat = new_material(name, True, **props)
     e = custom(mat, ("OutM=min(M.x+Metallic,.58);" if coat else "OutM=saturate(M.x+Metallic);") + "OutR=clamp(M.y+Roughness,.05,1);return pow(V,2.2)*Tint.rgb;",
                {"V": node(mat, unreal.MaterialExpressionVertexColor), "M": node(mat, unreal.MaterialExpressionTextureCoordinate, coordinate_index=1),
                 "Tint": vector(mat, "Tint", (1, 1, 1, 1)), "Metallic": scalar(mat, "Metallic", 0), "Roughness": scalar(mat, "Roughness", .6)}, {"OutM": 1, "OutR": 1})
     pins = dict(colour=e, metal=(e, "OutM"), rough=(e, "OutR"), glow=vector(mat, "Emissive", (0, 0, 0, 1)))
+    if name == "M_RV_Tyre":
+        # The hub rotates. Project offsets into the world before testing the lower sidewall.
+        tyre_local = node(mat, unreal.MaterialExpressionLocalPosition)
+        tyre_dir = node(mat, unreal.MaterialExpressionTransform, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        link(tyre_local, "", tyre_dir, "")
+        pins["move"] = custom(mat, """
+float3 rotated=W*(length(L)/max(.001,length(W)));
+float reach=saturate(-rotated.z/max(Radius,1.));
+float sidewall=smoothstep(.74,.98,reach);
+float3 axle=normalize(float3(rotated.xy,.01));
+float3 bulge=axle*sidewall*.49*smoothstep(3.,8.,abs(L.y));
+return bulge+float3(0,0,max(0.,-rotated.z-.977*Radius)-.023*Radius);
+""", {"W":tyre_dir,"L":tyre_local,"Radius":scalar(mat,"TyreRadius",33.7)})
     if coat:
         # Metal flakes in the colour, and a Fresnel rim of sky light along the edges.
         local = node(mat, unreal.MaterialExpressionLocalPosition)
@@ -551,9 +589,13 @@ float2 d=float2(L.x>0?D.y:D.x,L.x>0?E.y:E.x);
 float hit=lerp(d.y,d.x,smoothstep(-20,20,L.y))*smoothstep(42,84,abs(L.y))*smoothstep(12,110,abs(L.x));
 float scoreLine=abs(frac(L.z*.23+L.x*.009+.075*sin(L.x*.37))-.5);
 float marks=(1-smoothstep(.0,.085,scoreLine))*smoothstep(.34,.84,hit)*saturate(1-abs(L.z-61+L.x*.046)/21);
-return lerp(C*(1-.26*hit),float3(.34,.32,.30),marks);
-""", {"C":pins["colour"], "L":local, "D":vector(mat,"RightDamage",(0,0,0,0)), "E":vector(mat,"LeftDamage",(0,0,0,0))})
-        pins.update(coat=scalar(mat, "Coat", 1.0), coat_rough=scalar(mat, "CoatRoughness", .03))
+float grit=frac(sin(dot(floor(L*1.35),float3(17.22,7.24,31.17)))*411.81);
+float splash=saturate(1-(L.z+grit*13-11*sin(.14*L.x))/56)*smoothstep(43,75,abs(L.y));
+float mud=SoilLoad*splash*lerp(.32,1,grit);
+float3 base=lerp(C*(1-.26*hit),float3(.34,.32,.30),marks);
+return lerp(base,float3(.116,.063,.032),mud);
+""", {"C":pins["colour"], "L":local, "SoilLoad":scalar(mat,"RoadGrime",0.), "D":vector(mat,"RightDamage",(0,0,0,0)), "E":vector(mat,"LeftDamage",(0,0,0,0))})
+        pins.update(coat=scalar(mat, "Coat", 1.0), coat_rough=custom(mat, "return clamp(R+.14*G-.027*W,.045,.36);", {"R":scalar(mat,"CoatRoughness",.095),"G":scalar(mat,"RoadGrime",0.),"W":weather(mat,"Wet")},size=1))
         mat.set_editor_property("tangent_space_normal", False)
         pins["normal"] = custom(mat, BEADS, {"Facing": node(mat, unreal.MaterialExpressionTwoSidedSign), "L": node(mat, unreal.MaterialExpressionLocalPosition), "N": node(mat, unreal.MaterialExpressionVertexNormalWS), "Wet": weather(mat, "Wet"), "T": node(mat, unreal.MaterialExpressionTime),
                                              "Rel": node(mat, unreal.MaterialExpressionWorldPosition, world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)})
@@ -763,7 +805,7 @@ def materials():
     world_material("M_RV_Land", LAND, dict(Noise="noise", Grass="leafy_grass_d", GrassN="leafy_grass_n", Litter="forest_leaves_02_d", Soil="red_laterite_soil_stones_d", SoilN="red_laterite_soil_stones_n",
                    Cut="excavated_soil_wall_d", Rock="rock_face_03_d", RockN="rock_face_03_n", Canopy="canopy_d", CanopyN="canopy_n"),
                    dict(GrassTint=(.235, .38, .19, 1), LitterTint=(.27, .3, .24, 1), SoilTint=(.52, .41, .34, 1), CutTint=(.6, .43, .34, 1), RockTint=(.42, .42, .43, 1), CanopyTint=(.75, .95, 1.5, 1)))
-    world_material("M_RV_Road", ROAD, dict(Noise="noise", Asphalt="asphalt_04_d", AsphaltN="asphalt_04_n", AsphaltR="asphalt_04_a", Soil="red_laterite_soil_stones_d", Litter="forest_leaves_02_d"),
+    road = world_material("M_RV_Road", ROAD, dict(Noise="noise", Asphalt="asphalt_04_d", AsphaltN="asphalt_04_n", AsphaltR="asphalt_04_a", Soil="red_laterite_soil_stones_d", Litter="forest_leaves_02_d"),
                    dict(Tint=(.26, .265, .28, 1), SoilTint=(.5, .4, .33, 1)), uv=True)
     stone = world_material("M_RV_Stone", STONE, dict(Noise="noise", Map="mossy_stone_wall_d", MapN="mossy_stone_wall_n"), dict(Tint=(.9, .9, .9, 1), Size=2.56))
     instance("MI_Concrete", stone, dict(Map="concrete_wall_008_d", MapN="concrete_wall_008_n"), dict(Size=3.2))
@@ -778,7 +820,7 @@ def materials():
     # See-through glass that mirrors the sky at a shallow angle.
     mat = new_material("M_RV_Glass", True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     edge = node(mat, unreal.MaterialExpressionFresnel)
-    e = custom(mat, "return saturate(Opacity+(1-Opacity)*pow(saturate(F),1.5)*.8);", {"F": edge, "Opacity": scalar(mat, "Opacity", .4)}, size=1)
+    e = custom(mat, "return saturate(Opacity+(1-Opacity)*pow(saturate(F),1.24)*.87);", {"F": edge, "Opacity": scalar(mat, "Opacity", .4)}, size=1)
     finish(mat, colour=vector(mat, "Tint", (.01, .015, .02, 1)), metal=scalar(mat, "Metallic", 0), rough=scalar(mat, "Roughness", .06), spec=scalar(mat, "Specular", 1.0), opacity=e, glow=vector(mat, "Emissive", (0, 0, 0, 1)))
 
     # Pictures drawn by the web game: number plates, badges, dials.
@@ -856,10 +898,14 @@ return c;
 # uv0 = corner of the little square, uv1 and uv2 = four random numbers.
 STREAK = """
 float3 box=float3(4400,4400,1900),v=float3(Wind.xy,-1250-650*B.y);
+float flake=step(B.x,Wind.z);
+v=lerp(v,float3(54,32,-90-145*B.y),flake);
 float3 p=box*(frac(float3(A,B.x)+frac(Clock*v/box)-Eye.rgb/box+4)-.5);p.z+=500;
-float3 u=v-Ride.rgb;float fast=length(u);float3 dir=u/fast;
+p.xy+=flake*float2(33*sin(Clock*1.7+32*A.x),21*cos(Clock+22*A.y));
+float3 u=v-Ride.rgb;float fast=max(.1,length(u));float3 dir=u/fast;
 float dist=length(p+.001),w=max(.24,dist*.00085)*step(B.y,Amount);
-p+=dir*(UV.y-.5)*clamp(fast*.021,22,120)+normalize(cross(dir,p+.001))*(UV.x*2-1)*w;
+w=lerp(w,step(B.y,Amount)*(.65+1.25*A.x+dist*.0007),flake);
+p+=dir*(UV.y-.5)*lerp(clamp(fast*.021,22,120),w*2.3+min(fast*.002,5.),flake)+normalize(cross(dir,p+.001))*(UV.x*2-1)*w;
 return p-Rel;
 """
 STREAK_INK = """
@@ -1258,6 +1304,24 @@ if "-rvtown" in COMMAND:
     picture.set_editor_property("used_with_instanced_static_meshes", True)
     lib.recompile_material(picture)
     assets.save_asset(f"{FOLDER}/M_RV_Picture")
+elif "-rvtyre" in COMMAND:
+    surface("M_RV_Tyre")
+elif "-rv022" in COMMAND:
+    surface("M_RV_Tyre")
+    world_material("M_RV_Land", LAND, dict(Noise="noise", Grass="leafy_grass_d", GrassN="leafy_grass_n", Litter="forest_leaves_02_d", Soil="red_laterite_soil_stones_d", SoilN="red_laterite_soil_stones_n",
+                   Cut="excavated_soil_wall_d", Rock="rock_face_03_d", RockN="rock_face_03_n", Canopy="canopy_d", CanopyN="canopy_n"),
+                   dict(GrassTint=(.235, .38, .19, 1), LitterTint=(.27, .3, .24, 1), SoilTint=(.52, .41, .34, 1), CutTint=(.6, .43, .34, 1), RockTint=(.42, .42, .43, 1), CanopyTint=(.75, .95, 1.5, 1)))
+    road = world_material("M_RV_Road", ROAD, dict(Noise="noise", Asphalt="asphalt_04_d", AsphaltN="asphalt_04_n", AsphaltR="asphalt_04_a", Soil="red_laterite_soil_stones_d", Litter="forest_leaves_02_d"),
+                   dict(Tint=(.26, .265, .28, 1), SoilTint=(.5, .4, .33, 1)), uv=True)
+    instance("MI_RV_Cloud", unreal.load_asset("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst"))
+    instance("MI_RV_Asphalt", road, scalars={"PuddleDepth":1.0,"Aggregate":1.0})
+    surface("M_RV_Paint", coat=True, shading_model=unreal.MaterialShadingModel.MSM_CLEAR_COAT)
+    mat = new_material("M_RV_Glass", True, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    edge = node(mat, unreal.MaterialExpressionFresnel)
+    e = custom(mat, "return saturate(Opacity+(1-Opacity)*pow(saturate(F),1.24)*.87);", {"F": edge, "Opacity": scalar(mat, "Opacity", .4)}, size=1)
+    finish(mat, colour=vector(mat, "Tint", (.01, .015, .02, 1)), metal=scalar(mat, "Metallic", 0), rough=scalar(mat, "Roughness", .06), spec=scalar(mat, "Specular", 1.0), opacity=e, glow=vector(mat, "Emissive", (0, 0, 0, 1)))
+
+    flat("M_RV_Rain", STREAK, STREAK_INK, ("UV", "A", "B", "Clock", "Eye", "Ride", "Wind", "Amount"), ("UV", "CarAt", "CarWay", "Roof", "Lit", "Beam"))
 elif "-rvroad20" in COMMAND:
     world_material("M_RV_Road", ROAD, dict(Noise="noise", Asphalt="asphalt_04_d", AsphaltN="asphalt_04_n", AsphaltR="asphalt_04_a", Soil="red_laterite_soil_stones_d", Litter="forest_leaves_02_d"),
                    dict(Tint=(.26, .265, .28, 1), SoilTint=(.5, .4, .33, 1)), uv=True)
@@ -1268,6 +1332,9 @@ elif "-rv010materials" in COMMAND:
     rain_materials()
 else:
     materials()
+if not QUICK or "-rvroad20" in COMMAND or "-rv010materials" in COMMAND:
+    instance("MI_RV_Asphalt", unreal.load_asset(f"{FOLDER}/M_RV_Road"), scalars={"PuddleDepth":1.0,"Aggregate":1.0})
+    instance("MI_RV_Cloud", unreal.load_asset("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst"))
 if not QUICK or "-rvtrees" in COMMAND:
     dress()
 if not assets.does_asset_exist("/Game/Maps/Amboli"):
@@ -1275,7 +1342,7 @@ if not assets.does_asset_exist("/Game/Maps/Amboli"):
     assets.save_loaded_asset(world)
     unreal.log("Redline: created /Game/Maps/Amboli")
 for old in ("M_RV_Ground",):
-    if "-rvroad20" not in COMMAND and assets.does_asset_exist(f"{FOLDER}/{old}"):
+    if "-rvtyre" not in COMMAND and "-rv022" not in COMMAND and "-rvroad20" not in COMMAND and assets.does_asset_exist(f"{FOLDER}/{old}"):
         assets.delete_asset(f"{FOLDER}/{old}")
 for p in sorted(set(problems)):
     unreal.log_error("Redline problem: " + p)

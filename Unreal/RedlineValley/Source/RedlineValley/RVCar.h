@@ -403,6 +403,12 @@ private:
 	double LookTurn = 0, Rush = 0, Lean = 0, KickView = 0, Nod = 0, Bank = 0;
 	FString ShownGear;
 	int32 FpsFrames = 0, SeenImpacts = 0;
+	UPROPERTY() TObjectPtr<class UNiagaraSystem> ImpactFX;
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> HotDiscs;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RotorGlow;
+	int32 TurnSignal = 0;
+	float Grime = 0, GrimeShown = -1, LastHeat = -1;
+	double SparkAfter = 0;
 
 public:
 	bool bWantManual = false;

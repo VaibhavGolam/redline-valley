@@ -47,7 +47,7 @@ struct FRVCarModel
 	// Lamps, so the car can light them.
 	TArray<UMaterialInstanceDynamic*> BrakeLamps, HeadLamps;
 	TArray<FLinearColor> BrakeBase, HeadBase;
-	TArray<bool> HeadOnLeft;
+	TArray<bool> HeadOnLeft, BrakeOnLeft;
 	UMaterialInstanceDynamic* Dial = nullptr;
 	TMap<FString, UTexture2D*> Dials; // one picture per gear label
 
@@ -88,7 +88,7 @@ private:
 	TArray<UTexture2D*> Images;
 	TArray<UObject*> Pictures;
 	// What each part is wearing, so a change only touches the parts it shows on.
-	struct FWorn { TArray<UObject*> Finishes; TArray<UMaterialInstanceDynamic*> Brake, Head; TArray<FLinearColor> BrakeBase, HeadBase; TArray<bool> Left; };
+	struct FWorn { TArray<UObject*> Finishes; TArray<UMaterialInstanceDynamic*> Brake, Head; TArray<FLinearColor> BrakeBase, HeadBase; TArray<bool> Left, RearLeft; };
 	TMap<FString, FWorn> Worn;
 	FRVBuild Last;
 	FString WorksFile;

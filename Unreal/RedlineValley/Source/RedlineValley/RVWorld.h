@@ -41,7 +41,15 @@ public:
 	double Misty() const { return Mist; }
 	bool NeedLamps() const { return Night() > .2 || Gloom() > .5 || Mist > .3; }
 	void SetBeams(bool bOn) { bBeams = bOn; } // light shafts in fog, for stronger graphics cards
-	// RVOpt::Weather: clear, overcast, rain, monsoon, changing.
+	// Keep the original weather IDs stable for saves and private rooms.
+	UFUNCTION(BlueprintCallable, Category="Redline|Weather", meta=(AdvancedDisplay="bNow"))
+	void TransitionWeather(int32 Preset, bool bNow = false) { SetWeather(Preset, bNow); }
+	UFUNCTION(BlueprintCallable, Category="Redline|Weather")
+	void SetRoadFilm(float Amount) { FilmTarget = Amount < 0 ? -1.f : FMath::Clamp(Amount,0.f,1.f); }
+	UFUNCTION(BlueprintPure, Category="Redline|Weather")
+	float RoadFilm() const { return float(Wet); }
+	void SetAtmospherics(bool bEnabled);
+
 	void SetWeather(int32 Kind, bool bNow = false);
 	int32 GetWeather() const { return Weather; }
 	double Wetness() const { return Wet; }   // the road, 0..1; dries slowly
@@ -111,6 +119,9 @@ private:
 	int32 PictureShown[2] = {-1, -1};
 	float Strokes[4] = {0, 9, 9, 9};
 	double FogHour() const;
+	UPROPERTY() TObjectPtr<class UVolumetricCloudComponent> CloudLayer;
+	float FilmTarget = -1;
+	double Snow = 0, Cover = 0;
 	double Wet = 0, Rain = 0, Cloud = 0, RainClock = 0, Passing = 0;
 	double ShownCloud = -1, ShownRain = -1, Flash = 0, ShownFlash = 0, NextFlash = 6, ThunderAt = -1, ThunderForce = 0;
 	float RainPart = 1;

@@ -144,6 +144,86 @@ namespace
 	FQuat AboutX(double A) { return FQuat(FVector(1, 0, 0), A); }
 	FQuat AboutY(double A) { return FQuat(FVector(0, 1, 0), A); }
 
+	// Grip coordinates in cm: u runs towards the thumb, v towards the cuff.
+	// Sculpt over the fitted hand so all seven wardrobe choices still use the same rig.
+	double Relief(double U, double V, bool Gloved)
+	{
+		double H = 0;
+		for (int32 Finger = 0; Finger < 4; ++Finger)
+		{
+			const double X = 3.04 - 2.04 * Finger, Y = 1.58 + .22 * FMath::Square(Finger - 1.);
+			const double DX = U - FMath::Lerp(X, .57 * X + .55, FMath::Clamp((V - Y) / 7., 0., 1.));
+			H += Bell(DX, 0, .78) * Bell(V, Y, 1.18) * (Gloved ? .39 : .32);
+			H += Bell(DX, 0, .45) * Bell(V, 4., 2.5) * (Gloved ? .065 : .105);
+			if (Finger < 3) H -= .16 * Bell(U, X - 1., .34) * Bell(V, .28, 2.1);
+		}
+		return H;
+	}
+
+	void FinishGrip(FVector& V, FVector& N, FLinearColor& Tint, double Side, bool Gloved)
+	{
+		const double U = V.Y * Side, Z = V.Z;
+		const double Back = FMath::SmoothStep(2.5, 4., V.X) * FMath::SmoothStep(-1., .2, N.X);
+		// Tuck the hidden end of the forearm inside the sleeve on bent wrists.
+		if (!Gloved && Z > 11.)
+		{
+			const double Taper = 1 - .45 * FMath::SmoothStep(11., 15., Z);
+			V.X = 2.9 + (V.X - 2.9) * Taper;
+			V.Y = Side * (.6 + (U - .6) * Taper);
+		}
+		const double Height = Relief(U, Z, Gloved);
+		const double Du = (Relief(U+.08, Z, Gloved) - Relief(U-.08, Z, Gloved)) / .16;
+		const double Dz = (Relief(U, Z+.08, Gloved) - Relief(U, Z-.08, Gloved)) / .16;
+		V.X += Back * Height;
+		N = (N - FVector(0, Side * Du, Dz) * Back * N.X).GetSafeNormal();
+		// Ambient contact with the rim, cuff and web between index and thumb.
+		const double Rim = FMath::SmoothStep(1.6, 3.3, FMath::Sqrt(V.X * V.X + Z * Z));
+		const double Web = Bell(U, 4., .85) * Bell(Z, 3., 2.4);
+		const double Shade = (.36 + .64 * Rim) * (1 - .6 * Web) * (1 - .48 * FMath::SmoothStep(7., 11., Z));
+		const double Ridge = FMath::Clamp(1 + Back * (Height * 1.45 - .68 * FMath::Abs(Du)), .32, 1.38);
+		if (Gloved)
+		{
+			// Dark leather side panels, padded knuckle strip and piped edges.
+			const double Edge = FMath::Abs(U - .06 * Z) + .12 * Z;
+			const double Seam = FMath::Max(Bell(Edge, 3.47, .22), Bell(Z, 3.65 + .08 * U * U, .22));
+			const double Panel = FMath::SmoothStep(3.45, 3.9, Edge) * FMath::SmoothStep(.4, 2., Z);
+			Tint = FMath::Lerp(Tint, FLinearColor(.016f,.019f,.025f), float(Panel * .92));
+			Tint *= float(Shade * Ridge * (.58 - .44 * Seam * Back));
+		}
+		else
+		{
+			const float Warm = float(Bell(Z, 1.4, 1.7) * Back);
+			Tint *= FLinearColor(.36f, .31f - .07f * Warm, .28f - .055f * Warm);
+			Tint *= float(Shade * Ridge * (.62 + .38 * FMath::SmoothStep(-.5, 2., Z)));
+		}
+		Tint.A = 1;
+	}
+
+	// Smooth edge midpoints only once at dress time. Shared indices keep knuckles continuous.
+	void RefineGrip(FShape& G, TArray<float>& AO)
+	{
+		TMap<uint64,int32> Edges;
+		auto Mid = [&](int32 A, int32 B)
+		{
+			const uint64 Key = (uint64(FMath::Min(A,B)) << 32) | uint64(FMath::Max(A,B));
+			if (const int32* Found = Edges.Find(Key)) return *Found;
+			const FVector D = G.V[B] - G.V[A], NA = G.N[A], NB = G.N[B];
+			const FVector P = (G.V[A] + G.V[B]) * .5 + (NB * (D | NB) - NA * (D | NA)) * .125;
+			const int32 Id = G.V.Add(P);
+			G.N.Add((NA + NB).GetSafeNormal());
+			AO.Add((AO[A] + AO[B]) * .5f);
+			Edges.Add(Key, Id);
+			return Id;
+		};
+		const TArray<int32> Old = MoveTemp(G.T);
+		G.T.Reserve(Old.Num() * 4);
+		for (int32 I=0; I<Old.Num(); I+=3)
+		{
+			const int32 A=Old[I], B=Old[I+1], C=Old[I+2], AB=Mid(A,B), BC=Mid(B,C), CA=Mid(C,A);
+			G.T.Append({A,AB,CA, AB,B,BC, CA,BC,C, AB,BC,CA});
+		}
+	}
+
 	struct FSheet
 	{
 		TArray<FVector> V, N;
@@ -162,7 +242,7 @@ FQuat FRVFigure::Clasp(double Side, const FVector& Thumb, const FVector& Fingers
 
 FQuat FRVFigure::OnWheel(int32 Hand)
 {
-	const double S = Hand == 0 ? 1 : -1, C = FMath::Cos(.62), K = FMath::Sin(.62);
+	const double S = Hand == 0 ? 1 : -1, C = FMath::Cos(.83), K = FMath::Sin(.83);
 	return Clasp(S, FVector(0, 1, 0), FVector(S * K, 0, C), FVector(-S * C, 0, K));
 }
 
@@ -170,7 +250,7 @@ void FRVFigure::Collect(TArray<TObjectPtr<UObject>>& Out) const { for (UObject* 
 
 double FRVFigure::HipHeight() const { return FPeople::Get().J[Kind][Hips].Y; }
 
-void FRVFigure::Wear(const TMap<FString, int32>& Look, UObject* Outer, UProceduralMeshComponent* Body, UProceduralMeshComponent* InHead)
+void FRVFigure::Wear(const TMap<FString, int32>& Look, UObject* Outer, UProceduralMeshComponent* Body, UProceduralMeshComponent* InHead, bool bCloseUp)
 {
 	const FPeople& P = FPeople::Get();
 	if (P.Pieces.Num() == 0 || !Body) return;
@@ -221,7 +301,7 @@ void FRVFigure::Wear(const TMap<FString, int32>& Look, UObject* Outer, UProcedur
 		if (At == AtVisor) { VisorColour = Q.Colour; VisorOpacity = Q.Opacity; }
 		P.F.Shape(Q.At, G.V, G.N);
 		FSheet& S = Sheets[At];
-		const int32 Base = S.V.Num(), Count = G.V.Num();
+		const int32 Base = S.V.Num(); int32 Count = G.V.Num();
 
 		if (Q.Grain == Strand)
 		{
@@ -276,7 +356,16 @@ void FRVFigure::Wear(const TMap<FString, int32>& Look, UObject* Outer, UProcedur
 		P.F.Corners(Q.At, G.T);
 		const TArrayView<const uint8> Light = P.F.Get<uint8>(Q.At, TEXT("shade")), Masks = P.F.Get<uint8>(Q.At, TEXT("masks"));
 		const TArrayView<const int16> UV = P.F.Get<int16>(Q.At, TEXT("uv"));
-		const bool bLight = Light.Num() == Count * 3, bUV = UV.Num() == Count * 2, bMask = Masks.Num() == Count * 6, bMoves = Mood && (At == AtFace || At == AtLash);
+		const bool bLight = Light.Num() == Count * 3, bUV = At != AtFist && UV.Num() == Count * 2, bMask = At != AtFist && Masks.Num() == Count * 6, bMoves = Mood && (At == AtFace || At == AtLash);
+		const TArrayView<const uint8> Bone = P.F.Get<uint8>(Q.At, TEXT("bone"));
+		TArray<float> AO;
+		if (At == AtFist)
+		{
+			for (int32 i=0; i<Count; ++i) AO.Add(bLight ? Light[3*i] / 200.f : 1.f);
+			if (bCloseUp) RefineGrip(G, AO);
+			Count = G.V.Num();
+			Rough = FMath::Max(.64f, Rough);
+		}
 		const int32 Beard = On[RVLook::Beard] == 5 ? 4 : On[RVLook::Beard];
 		const float Bristle = On[RVLook::Beard] == 5 ? .5f : .62f, Crop = On[RVLook::Hair] == 11 || On[RVLook::Hair] == 14 || On[RVLook::Hair] == 3 ? .8f : 1.f;
 		for (const int32 I : G.T) S.T.Add(Base + I);
@@ -294,11 +383,18 @@ void FRVFigure::Wear(const TMap<FString, int32>& Look, UObject* Outer, UProcedur
 					N = (A1 ^ B1).GetSafeNormal(); V = New;
 				}
 			}
+			FLinearColor CGrip = C;
+			if (At == AtFist)
+			{
+				FinishGrip(V, N, CGrip, Bone[0] == GripL ? 1. : -1., On[RVLook::Gloves] != 0);
+				G.V[i] = V; G.N[i] = N;
+			}
 			// Stiff parts hang from their joint; the rest is bent from the resting shape.
 			S.V.Add(At > AtNeck ? V - Neckline : V);
 			S.N.Add(N);
-			FLinearColor K = C;
-			if (bLight) K = K * FLinearColor(Light[i * 3] / 200.f, Light[i * 3 + 1] / 200.f, Light[i * 3 + 2] / 200.f);
+			FLinearColor K = CGrip;
+			if (At == AtFist) K *= AO[i];
+			else if (bLight) K = K * FLinearColor(Light[i * 3] / 200.f, Light[i * 3 + 1] / 200.f, Light[i * 3 + 2] / 200.f);
 			FColor Out = K.ToFColor(true);
 			// On the face, alpha says how much hair grows there.
 			Out.A = bMask ? uint8(255 * FMath::Clamp(FMath::Max3(Masks[i * 6] / 255.f * Crop, Beard ? Masks[i * 6 + Beard] / 255.f * Bristle : 0.f, Masks[i * 6 + 5] / 255.f * .55f), 0.f, 1.f)) : At == AtNeck ? 0 : 255;
@@ -310,11 +406,28 @@ void FRVFigure::Wear(const TMap<FString, int32>& Look, UObject* Outer, UProcedur
 			S.UV3.Add(!bUV ? FVector2D::ZeroVector : FVector2D(UV[i * 2] / 8192.0, At == AtEye ? UV[i * 2 + 1] / 8192.0 : 1 - UV[i * 2 + 1] / 8192.0));
 		}
 		if (At > AtNeck) continue;
-		const TArrayView<const uint8> Bone = P.F.Get<uint8>(Q.At, TEXT("bone")), Weight = P.F.Get<uint8>(Q.At, TEXT("weight"));
+		const TArrayView<const uint8> Weight = P.F.Get<uint8>(Q.At, TEXT("weight"));
 		FSkinned& W = *Owners[At];
 		for (int32 i = 0; i < Count; ++i)
 		{
+			// Draw the sleeve back from the wrist and darken the ribbed cuff.
+			if (At == AtBody && (Bone[2*i] == ForeL || Bone[2*i] == ForeR || Bone[2*i] == HandL || Bone[2*i] == HandR))
+			{
+				const int32 Hand = Bone[2*i] <= HandL ? HandL : HandR;
+				const FVector Origin = ToUE(P.J[Kind][Hand]);
+				const FVector Axis = (ToUE(P.J[Kind][Hand-1]) - Origin).GetSafeNormal();
+				const double Dist = (G.V[i] - Origin) | Axis;
+				const double Pull = 1 - FMath::SmoothStep(3., 15., Dist);
+				const double Shift = On[RVLook::Top] == 1 ? 3.6 : 2.3;
+				G.V[i] += Axis * (Pull * Shift);
+				S.V[Base+i] = G.V[i];
+				FLinearColor ClothColour = FLinearColor::FromSRGBColor(S.C[Base+i]);
+				ClothColour *= float(.72 - .39 * (1 - FMath::SmoothStep(4.7,5.5,Dist)));
+				ClothColour.A = 1;
+				S.C[Base+i] = ClothColour.ToFColor(true);
+			}
 			W.V.Add(FVector3f(G.V[i])); W.N.Add(FVector3f(G.N[i]));
+			if (At == AtFist) { W.Bone.Add(Bone[0]); W.Bone.Add(Bone[0]); W.Weight.Add(0); continue; }
 			W.Bone.Add(Bone[i * 2]); W.Bone.Add(Bone[i * 2 + 1]);
 			W.Weight.Add(Weight[i] / 255.f);
 		}
@@ -493,7 +606,7 @@ void FRVFigure::Bend(FSkinned& S, const double* Open)
 			}
 			if (Open)
 			{
-				const float K = FMath::SmoothStep(5.f, 10.5f, S.V[i].Z);
+				const float K = FMath::SmoothStep(6.f, 11.8f, S.V[i].Z);
 				if (K > 0)
 				{
 					const FMatrix44f& M = Wrists[A == GripR];

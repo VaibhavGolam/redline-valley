@@ -48,7 +48,7 @@ private:
 	FLayer Layer[NumLayers];
 	FVoice Hiss, Rumble, Breath, Turbo, Second;
 	FFilter Flutter, Cabin;
-	FGlide Irregular, PulseHz, Depth, CabinHz, Out;
+	FGlide Irregular, PulseHz, Depth, CabinHz, Out, RoadBed, AirRush, SprayHiss;
 	TArray<FBurst> Bursts;
 	int32 Profile = 0, Gear = 1;
 	double Boost = 0, Previous = 0, PulsePhase = 0, Clock = 0, Envelope = 0;

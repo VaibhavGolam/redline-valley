@@ -11,6 +11,8 @@
 #include "RHI.h"
 #include "RHIStats.h"
 #include "RVMesh.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "RVHazards.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -103,6 +105,15 @@ ARVCar::ARVCar()
 		UProceduralMeshComponent* W = CreateDefaultSubobject<UProceduralMeshComponent>(*FString::Printf(TEXT("Wheel%d"), i));
 		W->SetupAttachment(Root);
 		Wheels.Add(W);
+		if (i < 4)
+		{
+			auto* Disc = CreateDefaultSubobject<UProceduralMeshComponent>(*FString::Printf(TEXT("HeatRing%d"),i));
+			Disc->SetupAttachment(W);
+			Disc->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Disc->SetCastShadow(false);
+			Disc->SetVisibility(false);
+			HotDiscs.Add(Disc);
+		}
 	}
 	for (UProceduralMeshComponent* M : {Body.Get(), Cabin.Get()}) M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	for (UProceduralMeshComponent* M : Wheels) { M->SetCollisionEnabled(ECollisionEnabled::NoCollision); M->bCastContactShadow = false; }
@@ -246,6 +257,25 @@ FString ARVCar::TimeName() const { return World.IsValid() ? World->TimeName() : 
 void ARVCar::BeginPlay()
 {
 	Super::BeginPlay();
+	ImpactFX = LoadObject<UNiagaraSystem>(nullptr, TEXT("/Game/RV/FX/NS_Impact.NS_Impact"));
+	RotorGlow = RVMaterials::Make(RVMaterials::Surface(), this, FLinearColor(.08f,.07f,.06f), .7f, .42f);
+	// Double-sided annuli just inboard of the spokes. No per-frame geometry uploads.
+	for (auto& Disc : HotDiscs)
+	{
+		TArray<FVector> Vert, Norm;
+		TArray<int32> Idx;
+		for (int32 j=0;j<=32;++j)
+		{
+			const double A=j*UE_TWO_PI/32.;
+			const FVector Radial(FMath::Cos(A),0,FMath::Sin(A));
+			Vert.Add(Radial*.30); Vert.Add(Radial*.47);
+			Norm.Add(FVector::RightVector); Norm.Add(FVector::RightVector);
+			const int32 K=2*j;
+			if(j<32) Idx.Append({K,K+1,K+2,K+2,K+1,K+3,K,K+2,K+1,K+2,K+3,K+1});
+		}
+		Disc->CreateMeshSection(0,Vert,Idx,Norm,TArray<FVector2D>(),TArray<FColor>(),TArray<FProcMeshTangent>(),false);
+		Disc->SetMaterial(0,RotorGlow);
+	}
 	for (TActorIterator<ARVWorld> It(GetWorld()); It; ++It) { World = *It; break; }
 
 	if (!FRVFleet::Get().Error.IsEmpty()) LoadError = FRVFleet::Get().Error;
@@ -313,7 +343,7 @@ void ARVCar::SetGraphics(int32 Level, bool bSave)
 		{60, .5f, 90, 2, 1024, 2, 0, 1, 0, .7f, 700},
 		{72, .75f, 140, 3, 2048, 3, 1, 2, 1, .85f, 1000},
 		{85, 1.f, 190, 3, 2048, 4, 2, 2, 1, 1.f, 1400},
-		{100, 1.6f, 280, 4, 4096, 5, 3, 3, 1, 1.6f, 2200},
+		{75, 1.45f, 250, 4, 4096, 5, 3, 3, 1, 1.5f, 1650},
 	};
 	const FLevel& L = Levels[Graphics];
 	auto Set = [](const TCHAR* Name, float Value)
@@ -327,7 +357,14 @@ void ARVCar::SetGraphics(int32 Level, bool bSave)
 	Set(TEXT("r.Shadow.MaxResolution"), FMath::Max(2048, L.ShadowMap)); // the car's own shadow
 	Set(TEXT("r.Shadow.CSM.MaxCascades"), L.Cascades);
 	Set(TEXT("r.ShadowQuality"), L.ShadowSoft);
+	const bool bUltra = Graphics == 3;
+	Set(TEXT("r.Shadow.Virtual.Enable"), bUltra);
+	Set(TEXT("r.DynamicGlobalIlluminationMethod"), bUltra ? 1 : 0);
+	Set(TEXT("r.ReflectionMethod"), bUltra ? 1 : 2);
 	Set(TEXT("r.SSR.Quality"), L.Mirror);
+	Set(TEXT("r.SSR.HalfResSceneColor"), Graphics < 3);
+	Set(TEXT("r.MaxAnisotropy"), Graphics >= 2 ? 16 : 8);
+	if (World.IsValid()) World->SetAtmospherics(bUltra);
 	ChaseCamera->PostProcessSettings.bOverride_ScreenSpaceReflectionIntensity=true;
 	ChaseCamera->PostProcessSettings.ScreenSpaceReflectionIntensity=100;
 	ChaseCamera->PostProcessSettings.bOverride_ScreenSpaceReflectionMaxRoughness=true;
@@ -338,8 +375,8 @@ void ARVCar::SetGraphics(int32 Level, bool bSave)
 	Set(TEXT("r.Streaming.PoolSize"), L.Pool);
 	static const float Drops[] = {.5f, .75f, 1.f, 1.f};
 	if (World.IsValid()) { World->SetDetail(L.Plants, L.Shadow, L.Cascades); World->SetRainDetail(Drops[Graphics]); World->SetBeams(Graphics >= 1); }
-	Set(TEXT("r.VolumetricFog.GridPixelSize"), Graphics >= 3 ? 8 : Graphics == 2 ? 12 : 16);
-	Set(TEXT("r.VolumetricFog.GridSizeZ"), Graphics >= 2 ? 96 : 64);
+	Set(TEXT("r.VolumetricFog.GridPixelSize"), Graphics >= 3 ? 12 : 16);
+	Set(TEXT("r.VolumetricFog.GridSizeZ"), Graphics >= 3 ? 80 : 64);
 	// From High on, shadows are sharp where they start and soften with distance from what casts them.
 	Set(TEXT("r.Shadow.FilterMethod"), Graphics >= 2 ? 1 : 0);
 	if (bSave) { Profile.Graphics = Graphics; Profile.Save(); }
@@ -604,7 +641,43 @@ bool ARVCar::RunTour(float DeltaSeconds)
 	double SwapAt = -1;
 	for (int32 i = 5; i < W.Num(); ++i)
 	{
-		if (W[i] == TEXT("look")) { bTestGlance = bGlance = true; W.RemoveAt(i--); }
+		if (W[i].StartsWith(TEXT("signal=")))
+		{
+			TurnSignal=FMath::Clamp(FCString::Atoi(*W[i].Mid(7)),-1,1);
+			W.RemoveAt(i--);
+		}
+		else if (W[i].StartsWith(TEXT("outfit=")))
+		{
+			TArray<FString> Values;
+			W[i].Mid(7).ParseIntoArray(Values, TEXT(","));
+			if (Values.Num()==4)
+			{
+				auto Outfit = Profile.Look;
+				Outfit.Add(TEXT("gender"), FCString::Atoi(*Values[0]));
+				Outfit.Add(TEXT("top"), FCString::Atoi(*Values[1]));
+				Outfit.Add(TEXT("jacket"), FCString::Atoi(*Values[2]));
+				Outfit.Add(TEXT("gloves"), FCString::Atoi(*Values[3]));
+				Swap(Profile.Look, Outfit);
+				DressDriver();
+				Swap(Profile.Look, Outfit);
+			}
+			W.RemoveAt(i--);
+		}
+		else if (W[i].StartsWith(TEXT("heat=")))
+		{
+			// Capture a known tyre / wear / disc state in a screenshot tour.
+			TArray<FString> Values;
+			W[i].Mid(5).ParseIntoArray(Values, TEXT(","));
+			if (Values.Num()==3)
+			{
+				P.TyreC = FMath::Clamp(FCString::Atod(*Values[0]), 0., 200.);
+				P.Wear = FMath::Clamp(FCString::Atod(*Values[1]), 0., 1.);
+				P.DiscC = FMath::Clamp(FCString::Atod(*Values[2]), 26., 930.);
+				P.Fade = FMath::SmoothStep(420., 750., P.DiscC);
+			}
+			W.RemoveAt(i--);
+		}
+		else if (W[i] == TEXT("look")) { bTestGlance = bGlance = true; W.RemoveAt(i--); }
 		else if (W[i].StartsWith(TEXT("swap="))) { SwapAt = FCString::Atod(*W[i].Mid(5)); W.RemoveAt(i--); }
 		else if (W[i].StartsWith(TEXT("hands=")))
 		{
@@ -818,6 +891,13 @@ void ARVCar::RunTests(float DeltaSeconds)
 				Frames.Num() / Sum, Slow / Worst, Frames.Last() * 1000, Frames.Num(), P.S, P.V * 3.6, P.Damage,
 				Over60, Over30,
 				int32(Audio->IsPlaying()), BenchBlocks,BenchEmpty), *BenchFile);
+			FString RenderReport = FString::Printf(TEXT("Preset=%d\nGPU=%s\n"), Graphics,*GRHIAdapterName);
+			for(const TCHAR* Setting : { TEXT("r.AntiAliasingMethod"),TEXT("r.ScreenPercentage"),TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),TEXT("r.Lumen.Supported"),TEXT("r.Lumen.HardwareRayTracing"),TEXT("r.Nanite"),TEXT("r.Nanite.ProjectEnabled"),TEXT("r.Shadow.Virtual.Enable"),TEXT("r.VolumetricCloud"),TEXT("r.VolumetricFog"),TEXT("r.Streaming.PoolSize"),TEXT("r.SSR.HalfResSceneColor") })
+			{
+				const IConsoleVariable* CV = IConsoleManager::Get().FindConsoleVariable(Setting);
+				if(CV) RenderReport+= FString::Printf(TEXT("%s=%.2f\n"), Setting, CV->GetFloat());
+			}
+			FFileHelper::SaveStringToFile(RenderReport,*(BenchFile+TEXT(".renderer")));
 			BenchFile.Empty();
 			Quit();
 		}
@@ -853,7 +933,7 @@ void ARVCar::StartDrive()
 	P.bManual = bManual;
 	SnapCamera();
 	Hands.Reset();
-	Acc = 0; SeenImpacts = 0;
+	Acc = 0; SeenImpacts = 0; Grime = 0; GrimeShown = -1; TurnSignal = 0;
 	FinishedAt = 0;
 	Screen = ERVScreen::Driving;
 	NoticeUntil = 0;
@@ -1027,6 +1107,14 @@ void ARVCar::Tick(float DeltaSeconds)
 		if (bHit)
 		{
 			SeenImpacts = P.Impacts;
+			if (ImpactFX && Graphics > 0 && P.ImpactForce > .26 && Now() > SparkAfter)
+			{
+				const int32 Side = P.Dents[0]+P.Dents[1] > P.Dents[2]+P.Dents[3] ? 1 : -1;
+				const int32 End = P.Dents[1]+P.Dents[3] > P.Dents[0]+P.Dents[2] ? 1 : -1;
+				const FVector Point = GetActorTransform().TransformPosition(FVector(End*Spec().Length*87,Side*Spec().Width*95,39));
+				UNiagaraFunctionLibrary::SpawnSystemAtLocation(this,ImpactFX,Point,GetActorRotation()+FRotator(15,180,0),FVector(.42),true,true,ENCPoolMethod::AutoRelease);
+				SparkAfter=Now()+.32;
+			}
 			Shake = FMath::Max(Shake, P.ImpactForce);
 			Synth.Hit(float(.35 + .65 * P.ImpactForce));
 		}
@@ -1220,6 +1308,23 @@ void ARVCar::UpdateVisuals(float Dt)
 	const double Turn = FMath::RadiansToDegrees(FMath::Clamp(P.SteerAmount - (P.Skid ? Travel * 2.6 : 0), -1.7, 1.7) * .36);
 	for (int32 i = 0; i < Wheels.Num() && i < Model.Wheels.Num(); ++i)
 	{
+		if (i < HotDiscs.Num())
+		{
+			const bool bVisible = P.DiscC > 460 && !bCockpit && !bGarage && !bSeats;
+			auto* Disc = HotDiscs[i].Get();
+			if (Disc->IsVisible()!=bVisible) Disc->SetVisibility(bVisible);
+			if (bVisible)
+			{
+				Disc->SetRelativeLocation(FVector(0,Model.Wheels[i].bLeft ? -5 : 5,0));
+				Disc->SetRelativeScale3D(FVector(100*Spec().Wheel));
+				const float Heat = float(RV::Smoothstep(460,850,P.DiscC));
+				if (FMath::Abs(LastHeat-Heat)>.005f)
+				{
+					RotorGlow->SetVectorParameterValue(TEXT("Emissive"), FLinearColor(10*Heat,1.35f*Heat*Heat,.035f*Heat));
+					LastHeat=Heat;
+				}
+			}
+		}
 		const bool bFront = Model.Wheels[i].Position.X > 0;
 		const double SpinDeg = i < 4 ? FMath::Fmod(FMath::RadiansToDegrees(bFront ? P.Spin : P.RearSpin), 360.0) : 0;
 		Wheels[i]->SetRelativeRotation(Tune.Stand(bFront, Model.Wheels[i].bLeft, FMath::DegreesToRadians(bFront ? Turn : 0)) * FQuat(FVector::RightVector, FMath::DegreesToRadians(SpinDeg)));
@@ -1308,10 +1413,25 @@ void ARVCar::UpdateVisuals(float Dt)
 	// In a daytime storm they are only there to be seen.
 	for (USpotLightComponent* L : {HeadLeft.Get(), HeadRight.Get()}) L->SetIntensity(World.IsValid() && World->IsDark() ? (Screen == ERVScreen::Driving && (ViewMode == RVOpt::Bumper || ViewMode == RVOpt::Bonnet) ? 1000.f : 2800.f) : 420.f);
 	const bool bBraking = P.Brake > .1 && (Screen == ERVScreen::Driving || bReplay);
+	if (Screen == ERVScreen::Driving)
+	{
+		const double Dirt = FMath::Abs(P.Side)>4.65 ? .00085 : .000018;
+		Grime = FMath::Clamp(Grime + float(Dt * (Dirt*FMath::Abs(P.V)*(1+P.Wet) - .003*P.Wet)),0.f,.93f);
+	}
+	else if (bGarage) Grime = 0;
+	if (FMath::Abs(Grime-GrimeShown)>.012f)
+	{
+		for (int32 J=0;J<Body->GetNumMaterials();++J)
+			if (auto* M=Cast<UMaterialInstanceDynamic>(Body->GetMaterial(J)); M && M->Parent==RVMaterials::Paint())
+				M->SetScalarParameterValue(TEXT("RoadGrime"),Grime);
+		GrimeShown=Grime;
+	}
+	const bool bBlink = TurnSignal && Screen==ERVScreen::Driving && FMath::Fmod(Now(),.76)<.38;
+	const FLinearColor Amber(9.f,2.f,.03f);
 	for (int32 i = 0; i < Model.BrakeLamps.Num(); ++i)
-		Model.BrakeLamps[i]->SetVectorParameterValue(TEXT("Emissive"), Model.BrakeBase[i] * (bBraking ? 9.f : bDark ? 1.2f : .3f));
+		Model.BrakeLamps[i]->SetVectorParameterValue(TEXT("Emissive"), bBlink && Model.BrakeOnLeft[i]==(TurnSignal<0) ? Amber : Model.BrakeBase[i] * (bBraking ? 9.f : bDark ? 1.2f : .3f));
 	for (int32 i = 0; i < Model.HeadLamps.Num(); ++i)
-		Model.HeadLamps[i]->SetVectorParameterValue(TEXT("Emissive"), Model.HeadBase[i] * (P.Dents[Model.HeadOnLeft[i]?3:1]>=.63 ? .01f : bDark ? 8.f : .8f));
+		Model.HeadLamps[i]->SetVectorParameterValue(TEXT("Emissive"), bBlink && Model.HeadOnLeft[i]==(TurnSignal<0) ? Amber : Model.HeadBase[i] * (P.Dents[Model.HeadOnLeft[i]?3:1]>=.63 ? .01f : bDark ? 8.f : .8f));
 }
 
 void ARVCar::UpdateCamera(float Dt)

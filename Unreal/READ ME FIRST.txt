@@ -1,4 +1,8 @@
-REDLINE VALLEY 0.21.0 - Shared Roads
+REDLINE VALLEY 0.22.0 - Monsoon Light
+
+High is the racing preset. Ultra enables software Lumen, virtual shadows and volumetric clouds.
+Comma signals left and period signals right. Press the same key again to cancel.
+Choose Fog, Snow or Thunderstorm in Settings > Weather.
 
 TO START
 1. Unzip the whole folder first. Do not run the game from inside the zip.
@@ -123,6 +127,8 @@ NEW IN 0.10
 Settings > Race controls tyres, ABS, traction control, stability control, practice and your ghost.
 Leave Solo start at Full stage to compete. Other starts are unranked practice. Choose a km and
 start or restart a solo drive. The start is capped to leave at least 300 m of road.
+The four instruments at the top left show tyre compound, tyre temperature, tyre wear and brake temperature.
+Tyre wear starts at 0% for fresh tyres. At 100% they are worn out and have less grip.
 Soft tyres heat up quickly. Hard lasts longer. Use Wet for a monsoon. Brake fade reduces stopping
 power when the discs get too hot. Lift off earlier to let them cool.
 

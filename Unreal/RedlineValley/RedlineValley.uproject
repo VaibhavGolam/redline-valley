@@ -97,7 +97,7 @@
 		},
 		{
 			"Name": "Niagara",
-			"Enabled": false
+			"Enabled": true
 		},
 		{
 			"Name": "NiagaraSimCaching",

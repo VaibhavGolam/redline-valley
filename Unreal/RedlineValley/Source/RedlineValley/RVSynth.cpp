@@ -214,6 +214,10 @@ void FRVSynth::Aim(const FRVCarState& P, const FRVCarSpec& Shell, bool bInside, 
 	Turbo.Level.Set(Boost * .34, .048);
 	Second.Cut.Set(Whistle * 1.39, .085);
 	Second.Level.Set(bTwins ? Boost * .27 : 0, .055);
+	const double TravelSpeed = FMath::Clamp(FMath::Abs(P.V)/48.,0.,1.35);
+	RoadBed.Set(TravelSpeed * (bInside ? .052 : .094),.09);
+	AirRush.Set(TravelSpeed * TravelSpeed * (bInside ? .028 : .095),.23);
+	SprayHiss.Set(TravelSpeed * P.Wet * (bInside ? .028 : .085),.12);
 	CabinHz.Set(bInside ? 1550 + Lift * 750 : 7200, .08);
 	if (bElectric)
 	{
@@ -258,6 +262,7 @@ void FRVSynth::Generate(float* To, int32 Count, float Rate, float Volume, bool b
 		Flutter.Tune(EKind::Low, 39, 1, Rate);
 		Cabin.Tune(EKind::Low, Glide(CabinHz), -3, Rate);
 		Glide(Irregular); Glide(PulseHz); Glide(Depth);
+		const double RollingGain=Glide(RoadBed), WindGain=Glide(AirRush), WetGain=Glide(SprayHiss);
 		const double OutWas = Out.Now, OutRamp = (Glide(Out) - OutWas) / Num;
 		for (FBurst& B : Bursts) if (B.Wait <= 0) B.Filter.Tune(EKind::Band, B.From * std::pow(B.End / B.From, FMath::Min(1.0, B.Age / B.Length)), B.Q, Rate);
 		for (int32 i = 0; i < Num; ++i)
@@ -324,6 +329,10 @@ void FRVSynth::Generate(float* To, int32 Count, float Rate, float Volume, bool b
 			Noise += .07 * (White() - Noise);
 			Scrub += .25 * (White() - Scrub);
 			Y += Skid * Mix.Tyres * .16 * (Scrub - .6 * Noise);
+			// Reuse filtered bands so extra layers do not advance the sound random stream.
+			Y += Volume * (Mix.Tyres*(RollingGain*Noise + WetGain*(Scrub-.38*Noise)) + Mix.Weather*WindGain*Noise);
+			// Soft saturation retains transients under full throttle.
+			Y += Volume * Mix.Engine * .018 * X / (1 + X*X);
 			// Barrier thump.
 			if (Thump > .001)
 			{

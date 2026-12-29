@@ -296,7 +296,7 @@ void FRVCarModel::Dress(const FRVBuild& Build, UObject* Outer, const FRVCarParts
 			const bool bOwn = Q.Kind == TEXT("paint") || Q.Kind == TEXT("glass") || Q.Kind == TEXT("picture") || Q.Kind == TEXT("mirror") || Q.Kind == TEXT("plate") || Q.Kind == TEXT("glow");
 			if (!bOwn && Q.Lamp.IsEmpty()) { Append(Plain, Q, Look); bGrain |= Q.Grain > 0; continue; }
 
-			const bool bLeftLamp=Q.Lamp==TEXT("head") && Q.At.V.Num() && Q.At.V[0].Y<0;
+			const bool bLeftLamp=!Q.Lamp.IsEmpty() && Q.At.V.Num() && Q.At.V[0].Y<0;
 			const FString Key = FString::Printf(TEXT("%s|%s|%d|%.3f|%s|%s|%.2f|%.2f|%d|%d"), *Q.Kind, *Q.Lamp, Q.Image, Q.Opacity, *Look.Color.ToString(), *Look.Emit.ToString(), Look.Metal, Look.Rough, bLive, bLeftLamp);
 			TPair<UMaterialInstanceDynamic*, FSection>& One = Own.FindOrAdd(Key);
 			Append(One.Value, Q, Look);
@@ -357,7 +357,7 @@ void FRVCarModel::Dress(const FRVBuild& Build, UObject* Outer, const FRVCarParts
 				}
 			}
 			else Mat = Make(RVMaterials::Surface(), Look.Color, Look.Metal, FMath::Max(.05f, Look.Rough), FLinearColor::Black);
-			if (Q.Lamp == TEXT("brake")) { Dressing->Brake.Add(Mat); Dressing->BrakeBase.Add(Look.Emit); }
+			if (Q.Lamp == TEXT("brake")) { Dressing->RearLeft.Add(bLeftLamp); Dressing->Brake.Add(Mat); Dressing->BrakeBase.Add(Look.Emit); }
 			if (Q.Lamp == TEXT("head")) { Dressing->Head.Add(Mat); Dressing->HeadBase.Add(Look.Emit); Dressing->Left.Add(bLeftLamp); }
 			One.Key = Mat;
 		}
@@ -368,7 +368,18 @@ void FRVCarModel::Dress(const FRVBuild& Build, UObject* Outer, const FRVCarParts
 			if (PlainLens && E.Value.Key == PlainLens) SideLens = Section;
 			Commit(Mesh, Section++, E.Value.Value, E.Value.Key);
 		}
-		if (Plain.V.Num()) Commit(Mesh, Section, Plain, Make(bGrain ? RVMaterials::Get(TEXT("M_RV_Cabin")) : RVMaterials::Surface(), FLinearColor::White, 0, 0, FLinearColor::Black));
+		if (Plain.V.Num())
+		{
+			const bool bTyre = Name.StartsWith(TEXT("wheel")) && FCString::Atoi(*Name.Mid(5)) < 4;
+			auto* FinishMat = Make(bTyre ? RVMaterials::Get(TEXT("M_RV_Tyre")) : bGrain ? RVMaterials::Get(TEXT("M_RV_Cabin")) : RVMaterials::Surface(), FLinearColor::White, 0, 0, FLinearColor::Black);
+			if (bTyre)
+			{
+				double Radius = 0;
+				for (const FVector& V : Plain.V) Radius = FMath::Max(Radius,FVector2D(V.X,V.Z).Size());
+				FinishMat->SetScalarParameterValue(TEXT("TyreRadius"), float(Radius));
+			}
+			Commit(Mesh, Section, Plain, FinishMat);
+		}
 	};
 	Assemble(TEXT("body"), Parts.Body);
 	Assemble(TEXT("mirrors"), Parts.Mirrors);
@@ -391,10 +402,10 @@ void FRVCarModel::Dress(const FRVBuild& Build, UObject* Outer, const FRVCarParts
 			Commit(N, 0, S, Make(RVMaterials::Surface(), FLinearColor(1, .13f, .02f), 0, .5f, FLinearColor(1.6f, .2f, .03f)));
 		}
 	}
-	BrakeLamps.Reset(); BrakeBase.Reset(); HeadLamps.Reset(); HeadBase.Reset(); HeadOnLeft.Reset();
+	BrakeOnLeft.Reset(); BrakeLamps.Reset(); BrakeBase.Reset(); HeadLamps.Reset(); HeadBase.Reset(); HeadOnLeft.Reset();
 	for (const auto& W : Worn)
 	{
-		BrakeLamps.Append(W.Value.Brake); BrakeBase.Append(W.Value.BrakeBase);
+		BrakeOnLeft.Append(W.Value.RearLeft); BrakeLamps.Append(W.Value.Brake); BrakeBase.Append(W.Value.BrakeBase);
 		HeadLamps.Append(W.Value.Head); HeadBase.Append(W.Value.HeadBase); HeadOnLeft.Append(W.Value.Left);
 	}
 	if (Tips.Num() == 0 || Last.Part[RVPart::Pipes] != Build.Part[RVPart::Pipes]) FindTips(Build);

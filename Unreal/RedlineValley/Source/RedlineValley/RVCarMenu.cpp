@@ -104,7 +104,7 @@ void ARVCar::ApplyOptions()
 
 float ARVCar::BaseScale() const
 {
-	static const float Base[] = {60, 72, 85, 100};
+	static const float Base[] = {60, 72, 85, 75};
 	return Base[FMath::Clamp(Graphics, 0, 3)];
 }
 
@@ -731,6 +731,12 @@ void ARVCar::HandleKeys(APlayerController* PC)
 	{
 		if (Hit(EKeys::Escape) || Hit(EKeys::P) || Hit(EKeys::Gamepad_Special_Right)) { Back(); return; }
 		if (Hit(EKeys::T) && World.IsValid() && !Racing()) { SetOption(RVOpt::Time, (World->GetTimeOfDay() + 1) % 6); Message(World->TimeName()); }
+		if (Hit(EKeys::Comma) || Hit(EKeys::Period))
+		{
+			const int32 Direction = Hit(EKeys::Comma) ? -1 : 1;
+			TurnSignal = TurnSignal == Direction ? 0 : Direction;
+			Message(TurnSignal == 0 ? TEXT("Indicators off") : TurnSignal < 0 ? TEXT("Left indicator") : TEXT("Right indicator"));
+		}
 		if (Hit(EKeys::C) || Hit(EKeys::Gamepad_FaceButton_Top)) { SetView((ViewMode + 1) % RVOpt::NumViews); Message(RVSettings::Text(RVOpt::View, ViewMode)); }
 		if (Hit(EKeys::X) || Hit(EKeys::Gamepad_DPad_Right)) TurnDial(1);
 		if (Hit(EKeys::Z) || Hit(EKeys::Gamepad_DPad_Left)) TurnDial(-1);

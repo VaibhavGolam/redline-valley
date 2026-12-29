@@ -44,7 +44,7 @@ struct FRVPose
 class FRVFigure
 {
 public:
-	void Wear(const TMap<FString, int32>& Look, UObject* Outer, UProceduralMeshComponent* Body, UProceduralMeshComponent* Head);
+	void Wear(const TMap<FString, int32>& Look, UObject* Outer, UProceduralMeshComponent* Body, UProceduralMeshComponent* Head, bool bCloseUp = false);
 	void Pose(const FRVPose& Want, bool bForce = false);
 	bool IsReady() const { return BodyMesh != nullptr; }
 	void Collect(TArray<TObjectPtr<UObject>>& Out) const;
